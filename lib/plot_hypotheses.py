@@ -10,7 +10,7 @@ pandas inputs and returns the ``Figure``; pass ``out`` to also save a PNG.
                            skill (bias, RMSE, r, NSE, KGE), monthly-mean bias
 * ``plot_water_balance``   monthly P, ETa, recharge, runoff and the closure residual
 * ``plot_recovery_panels`` burned vs control, ratio with tolerance band and the
-                           recovery time (see ``recovery_metrics``)
+                           recovery time (see ``analysis_recovery``)
 
 Hypothesis studies (hyp1..hyp4, run_all_hypotheses.py; one study folder per hypothesis):
 
@@ -18,7 +18,7 @@ Hypothesis studies (hyp1..hyp4, run_all_hypotheses.py; one study folder per hypo
 * ``plot_hypothesis_eta``      monthly WB ETa of every variant vs the EO-EB reference + seasonal cycle
 * ``plot_hypothesis_skill``    bias / RMSE / KGE of every variant vs EO-EB (one bar per variant)
 * ``plot_hypothesis_response`` ETa, soil moisture, recharge and psi of every variant (monthly_stats.csv)
-* ``plot_hypothesis_annual``   annual ETa / recharge / runoff totals of every variant (hypothesis_tables)
+* ``plot_hypothesis_annual``   annual ETa / recharge / runoff totals of every variant (hyp_tables)
 * ``plot_hypothesis_balance``  mm/yr ETa, recharge, runoff and closure residual per variant, one period
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-import recovery_metrics as RM
+import analysis_recovery as RM
 
 C_SIM, C_OBS, C_CTRL, C_BURN = "#0072B2", "#222222", "#009E73", "#D55E00"
 C_FIRE, C_WARN = "#CC0000", "#E69F00"

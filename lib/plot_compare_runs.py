@@ -2,7 +2,7 @@
 """
 plot_compare_runs.py - comparison figures for runs picked from a CSV run log
 ============================================================================
-Selects runs with run_catalog.load_runs, labels each one with the parameters that actually differ
+Selects runs with runs_catalog.load_runs, labels each one with the parameters that actually differ
 between them (``#4 permx=0.0006``), and draws the figures of plot_hypotheses.py. No study folder or
 manifest is needed, only the run log and the scenario folders.
 
@@ -23,7 +23,7 @@ Figures written to ``<study>/figures/compare_<tag>/`` (or ``--out``):
     eta_eo.png, skill.png   ETa vs the EO energy-balance product                      [--eo]
     runs.csv       the runs of the figures with their labels and metrics
 
-Pure matplotlib/pandas apart from ``--eo`` (analysis_ET_compare: geopandas, rioxarray).
+Pure matplotlib/pandas apart from ``--eo`` (analysis_eta_vs_eb: geopandas, rioxarray).
 """
 from __future__ import annotations
 
@@ -36,9 +36,9 @@ import matplotlib
 matplotlib.use("Agg")
 import pandas as pd
 
-import hypothesis_tables as HT
+import hyp_tables as HT
 import plot_hypotheses as PH
-from run_catalog import load_runs, run_labels, varying_params
+from runs_catalog import load_runs, run_labels, varying_params
 
 
 def select_runs(log, prj, *, sims=None, where=None, keep_all=False, include_partial=False,
@@ -111,7 +111,7 @@ def compare(runs: pd.DataFrame, out: Path, *, fire_date=None, title: str = "", e
 def _compare_eo(runs, labels, out: Path, title: str) -> dict:
     """ETa of every run vs the EO energy-balance product (slow: opens the shapefiles and EO file)."""
     try:
-        import analysis_ET_compare as AE
+        import analysis_eta_vs_eb as AE
         gdf, ds_eo = AE.load_shapefiles(), AE.load_eo_et()
     except Exception as exc:
         return {"eta_eo": f"skipped: {exc}", "skill": f"skipped: {exc}"}
@@ -149,14 +149,14 @@ def main(argv=None) -> int:
     ap.add_argument("--where", help='pandas query on the log columns, e.g. "PMIN == -50"')
     ap.add_argument("--all", action="store_true", help="keep runs that repeat an earlier parameter set")
     ap.add_argument("--include-partial", action="store_true", help="keep runs that stopped early")
-    ap.add_argument("--fire-date", help="fire date for the pre/post split (default: hypothesis_tables.default_fire_date)")
+    ap.add_argument("--fire-date", help="fire date for the pre/post split (default: hyp_tables.default_fire_date)")
     ap.add_argument("--eo", action="store_true", help="also compare ETa with the EO energy-balance product (slow)")
     ap.add_argument("--out", help="output folder (default: <study or log folder>/figures/compare_<tag>)")
     ap.add_argument("--title", default="", help="figure title")
     ap.add_argument("--dpi", type=int, default=150)
     a = ap.parse_args(argv)
     if a.study:
-        from hypotheses_common import resolve_study
+        from hyp_common import resolve_study
         a.study = resolve_study(a.study)
     log, prj = (Path(a.study) / "simulation_log.csv", Path(a.study) / "prj") if a.study \
         else (Path(a.log_file), Path(a.path2prj))

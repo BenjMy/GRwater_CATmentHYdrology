@@ -4,7 +4,7 @@ synthetic_ksfire_LAI.py — Synthetic 20x20 test of fire-driven Ks recovery
 GRwater project — Agramon (synthetic variant)
 
 Minimal pyCATHY test case that reuses the Agramon pipeline building blocks
-(Agramon_withLAI_withETp.py) but with:
+(run_cathy_lai.py) but with:
 
   * a synthetic 20x20 planar DEM (no GeoTIFF / shapefile needed);
   * the SAME ATMBC forcing as the Agramon run (satellite rain - ETp,
@@ -1015,7 +1015,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
     import xarray as xr
     import rioxarray  # noqa: F401
     from pyCATHY import cathy_utils
-    import Agramon_withLAI_withETp as AG
+    import run_cathy_lai as AG
     import plot_results_shared as plotter
 
     failures: list[str] = []

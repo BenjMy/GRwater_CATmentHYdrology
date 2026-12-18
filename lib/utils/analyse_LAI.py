@@ -41,8 +41,8 @@ import xarray as xr
 # LAI NetCDF — location taken from LAI_TSEB.py (lai_monthly.nc input)
 import sys as _sys
 from pathlib import Path as _P
-_sys.path.insert(0, str(_P(__file__).resolve().parents[1]))   # lib/ (agramon_config)
-from agramon_config import LAI_FILE, TARGET_CRS, NATIVE_CRS, CODES, SHAPEFILE_DIR, SHAPEFILE_NAMES  # paths: lib/data_paths.toml
+_sys.path.insert(0, str(_P(__file__).resolve().parents[1]))   # lib/ (pipeline_config)
+from pipeline_config import LAI_FILE, TARGET_CRS, NATIVE_CRS, CODES, SHAPEFILE_DIR, SHAPEFILE_NAMES  # paths: lib/data_paths.toml
 
 
 LAI_VAR   = "LAI"          # variable name inside lai_monthly.nc

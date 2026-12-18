@@ -371,7 +371,7 @@ def plot_hgraph_csv(
     ``simu.show(prop="hgraph")`` — which only ever has access to whichever
     single month's run is currently loaded into ``simu`` — this reads the
     ``all_hgraph_recs`` backup written every month by
-    ``Agramon_withLAI_withETp.py`` (``hgraph_output.csv``), so the plotted
+    ``run_cathy_lai.py`` (``hgraph_output.csv``), so the plotted
     hydrograph spans the *entire* simulation instead of one month.
 
     Parameters

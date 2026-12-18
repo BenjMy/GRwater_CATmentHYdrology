@@ -3,7 +3,7 @@
 run_paper_scenarios.py - run the Agramon paper scenarios listed in paper_scenarios.toml
 =======================================================================================
 Reads the TOML (one table per scenario, see its header), expands [name.loop] into one
-call of scenario_runner.py per combination and runs them (the 925-line shell runner it
+call of run_batch.py per combination and runs them (the 925-line shell runner it
 used to wrap is now a wrapper around the same Python file).
 
     python run_paper_scenarios.py --list
@@ -28,7 +28,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_CONFIG = HERE / "paper_scenarios.toml"
-DEFAULT_RUNNER = HERE / "scenario_runner.py"
+DEFAULT_RUNNER = HERE / "run_batch.py"
 DEFAULT_TAG = "paper"
 
 

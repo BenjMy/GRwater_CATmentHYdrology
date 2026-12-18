@@ -7,7 +7,7 @@ Variants: hypotheses.toml [hyp3_ic] (--ic-mode, --ic-pressure-head, --ic-wtposit
 
 Every run of the hypothesis lives in ONE folder, <out_root>/hyp3_ic/ (prj/, simulation_log.csv,
 manifest.json, metrics.csv, figures/). Validation vs the EO energy-balance ETa (NetCDF) is part of
-the hypothesis: see analysis_ET_compare.validate_against_eb and hypotheses_common.validate_variants.
+the hypothesis: see analysis_eta_vs_eb.validate_against_eb and hyp_common.validate_variants.
 
     python hyp3_ic.py --dry-run                 # list the runs + variant matrix figure, run nothing
     python hyp3_ic.py                           # run, validate vs EO-EB, plot
@@ -17,7 +17,7 @@ the hypothesis: see analysis_ET_compare.validate_against_eb and hypotheses_commo
 """
 import sys
 
-from hypotheses_common import hypothesis_main, hypothesis_run
+from hyp_common import hypothesis_main, hypothesis_run
 
 HYPOTHESIS = "hyp3_ic"
 

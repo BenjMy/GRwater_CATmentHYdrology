@@ -4,11 +4,11 @@ Hypothesis 2 - LAI-driven root-water-uptake stress (SCF 0/1) crossed with PMIN (
 
 Question: how much do the stress formulation (Feddes vs PMIN threshold) and the surface pressure-head
 floor control ETa? Grid: hypotheses.toml [hyp2_LAI_SCF.grid]. Only the scf_lai CATHY build is available
-in the pipeline (agramon_backend.BACKENDS); a classic CATHY without LAI/SCF is not runnable yet.
+in the pipeline (pipeline_backend.BACKENDS); a classic CATHY without LAI/SCF is not runnable yet.
 
 Every run of the hypothesis lives in ONE folder, <out_root>/hyp2_LAI_SCF/ (prj/, simulation_log.csv,
 manifest.json, metrics.csv, figures/). Validation vs the EO energy-balance ETa (NetCDF) is part of
-the hypothesis: see analysis_ET_compare.validate_against_eb and hypotheses_common.validate_variants.
+the hypothesis: see analysis_eta_vs_eb.validate_against_eb and hyp_common.validate_variants.
 
     python hyp2_LAI_SCF.py --dry-run                 # list the runs + variant matrix figure, run nothing
     python hyp2_LAI_SCF.py                           # run, validate vs EO-EB, plot
@@ -18,7 +18,7 @@ the hypothesis: see analysis_ET_compare.validate_against_eb and hypotheses_commo
 """
 import sys
 
-from hypotheses_common import hypothesis_main, hypothesis_run
+from hyp_common import hypothesis_main, hypothesis_run
 
 HYPOTHESIS = "hyp2_LAI_SCF"
 

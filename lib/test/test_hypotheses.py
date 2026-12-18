@@ -24,7 +24,7 @@ sys.path.insert(0, str(LIB / "utils"))
 import matplotlib
 matplotlib.use("Agg")
 
-import hypotheses_common as H
+import hyp_common as H
 
 EXPECTED = {"hyp1_layers_Ks": 9, "hyp2_LAI_SCF": 6, "hyp3_ic": 9, "hyp4_SW": 3}
 hyps = H.load_hypotheses()
@@ -102,7 +102,7 @@ assert len(paths) >= 2 and all(Path(p).exists() for p in paths), paths
 import dataclasses
 import json
 
-import hypothesis_tables as HT
+import hyp_tables as HT
 import run_all_hypotheses as RA
 
 

@@ -31,19 +31,19 @@ If the tip is not the commit the user expects, ask before continuing. The sessio
 ### 1.1 Repository contents
 | File | Role |
 |---|---|
-| `Agramon_withLAI_withETp.py` | **Main simulation script.** Full pyCATHY pipeline: monthly LAI loop, ETp/rain forcing, BCs, ICs, spin-up. |
-| `scenario_runner.py` | **Batch runner (Python).** Crosses dem-plot × PMIN × outlet BC × bottom BC × spin-up × IC, forwards the other flags, skips completed scenarios. `run_scenarii_withETp_withLAI_ALL.sh` is only a wrapper around it (deprecated). |
+| `run_cathy_lai.py` | **Main simulation script.** Full pyCATHY pipeline: monthly LAI loop, ETp/rain forcing, BCs, ICs, spin-up. |
+| `run_batch.py` | **Batch runner (Python).** Crosses dem-plot × PMIN × outlet BC × bottom BC × spin-up × IC, forwards the other flags, skips completed scenarios. `run_scenarii_withETp_withLAI_ALL.sh` is only a wrapper around it (deprecated). |
 | ~~`to_run_paper.md`~~ | Removed (deprecated): recipes live in `lib/paper_scenarios.toml`. |
 | `Agramon_utils.py` | Helpers: shapefile/treatment plots, DEM loading, EM sensors and stats, ERT profiles, ERA5 point series, notebook plot helpers. |
 | `plot_results_shared.py` | Shared plotting module (hydro, ET, LAI, recharge, hydrograph, node maps, fire-window and weekly variants, Fig. 8-style stack). |
-| `agramon_config.py`, `agramon_forcing.py`, `agramon_lai.py`, `agramon_checks.py`, `agramon_runlog.py`, `agramon_outputs.py` | **New modules** split from the main script (see §3.1). Must sit in the same folder as the main script (`lib/`). |
-| `analysis_ET_compare.py` | Compares EO energy-balance ETa (TSEB) vs CATHY water-balance ETa, plus comparison against the treatments CSV for `etp_ts` runs. |
-| `ks_fire_utils.py` | Post-fire Ks modes (`time`, `lai`, `burn_severity`) and presets; imported by the main script through `agramon_ks.py` (task 3.4, opt-in). Science in `TO-DO.md` §5.3. |
+| `pipeline_config.py`, `pipeline_forcing.py`, `pipeline_lai.py`, `pipeline_checks.py`, `runs_log.py`, `pipeline_outputs.py` | **New modules** split from the main script (see §3.1). Must sit in the same folder as the main script (`lib/`). |
+| `analysis_eta_vs_eb.py` | Compares EO energy-balance ETa (TSEB) vs CATHY water-balance ETa, plus comparison against the treatments CSV for `etp_ts` runs. |
+| `ks_fire_utils.py` | Post-fire Ks modes (`time`, `lai`, `burn_severity`) and presets; imported by the main script through `pipeline_ks.py` (task 3.4, opt-in). Science in `TO-DO.md` §5.3. |
 
 Referenced in code but **not in the upload** (check they are in the repo): `plot_run_results.py` (post-processing driver), `geoutils` (`uCATHY`). (`plot_fig8_ETa_ETp_vs_psi.py` was merged into `plot_eta.py`.)
 
-### 1.2 Simulation pipeline (`Agramon_withLAI_withETp.py`)
-`run_pipeline` is being split into steps (§3.2). So far steps 1–3 are in `setup_inputs(args)` → `RunInputs`; step 4 in `setup_mesh_and_dem(args, inp)` → `MeshSetup`; step 5 in `build_atmbc(args, inp, ms)` → `AtmbcSetup`; combined outputs are written by `agramon_outputs.save_combined_outputs`. The rest is still inline.
+### 1.2 Simulation pipeline (`run_cathy_lai.py`)
+`run_pipeline` is being split into steps (§3.2). So far steps 1–3 are in `setup_inputs(args)` → `RunInputs`; step 4 in `setup_mesh_and_dem(args, inp)` → `MeshSetup`; step 5 in `build_atmbc(args, inp, ms)` → `AtmbcSetup`; combined outputs are written by `pipeline_outputs.save_combined_outputs`. The rest is still inline.
 
 1. Resolve the DEM source (GeoTIFF, `--dem-tif`), log simulation parameters (CSV + markdown).
 2. Load shapefiles (13 micro-catchments, index `fid_1`, selected with `--dem-plot 1..13`).
@@ -78,18 +78,18 @@ Scenario folders are self-describing, e.g. `scenario_7_plot2_outlet-free_bottom-
 ### 1.4 Quick start
 ```bash
 # single run
-python Agramon_withLAI_withETp.py --dem-plot 3 --pmin -50 --scf 1 \
+python run_cathy_lai.py --dem-plot 3 --pmin -50 --scf 1 \
     --zroot-factors 0.3 0.6 2.0 3.0 5.0 --permx 1e-4 \
     --ic-mode pressure --ic-pressure-head -100 --outlet-flux 0 --bottom-flux 0
 
 # ETp sensitivity (wet vs dry bound)
-python scenario_runner.py --forcing etp_ts --etp-ts-column ET_0_wet --dem-plot 3 ...
-python scenario_runner.py --forcing etp_ts --etp-ts-column ET_0_dry --dem-plot 3 ...
+python run_batch.py --forcing etp_ts --etp-ts-column ET_0_wet --dem-plot 3 ...
+python run_batch.py --forcing etp_ts --etp-ts-column ET_0_dry --dem-plot 3 ...
 
 # ETa evaluation
-python analysis_ET_compare.py --plots all --scenario <N>
+python analysis_eta_vs_eb.py --plots all --scenario <N>
 ```
-`python scenario_runner.py --help` describes the options; `--dry-run` lists the runs and what would be skipped, `--force` reruns completed scenarios.
+`python run_batch.py --help` describes the options; `--dry-run` lists the runs and what would be skipped, `--force` reruns completed scenarios.
 
 ---
 
@@ -97,7 +97,7 @@ python analysis_ET_compare.py --plots all --scenario <N>
 
 | # | Change | Status |
 |---|---|---|
-| 1.1 | Removed duplicated definitions in `Agramon_withLAI_withETp.py` (`zroot_factors_from_args`, `add_datetime_col`, `check_monthly_sanity`, `N_VEG_CLASSES`, four sanity thresholds). Python was already using the *second* copy, so that one was kept (`add_datetime_col` differed; effective one kept). | ✅ |
+| 1.1 | Removed duplicated definitions in `run_cathy_lai.py` (`zroot_factors_from_args`, `add_datetime_col`, `check_monthly_sanity`, `N_VEG_CLASSES`, four sanity thresholds). Python was already using the *second* copy, so that one was kept (`add_datetime_col` differed; effective one kept). | ✅ |
 | 1.2 | Rewrote the header docstring (wrong script name, outdated usage, forcing modes) | ✅ |
 | 1.3 | Fixed `lai_to_veg_map` docstring (old 0–0.6 thresholds → `[1.0, 1.5, 2.0, 2.5]`) | ✅ |
 | 1.4 | Removed commented-out `ZROOT_FACTORS` block and `sys.path` stub | ✅ |
@@ -113,36 +113,36 @@ Main script went from **3,901 to 2,774 lines** (the +164 since the module split 
 
 | Module | Contents |
 |---|---|
-| `agramon_config.py` | Machine paths, CRS codes, `LAI_THRESHOLDS`, `N_VEG_CLASSES`, `ZROOT_FACTORS`, `SCF_DEFAULT`, `scf_type`, `scf_label_for`, sanity thresholds, `ETP_TS_COLUMN_DEFAULT` |
-| `agramon_forcing.py` | `load_monthly_lai`, `load_era5` (legacy), `load_spatial_etp`, `load_rain`, `load_agramon_et`, `load_treatments_et`, `load_all`, `build_etp_ds_from_timeseries` + helpers |
-| `agramon_lai.py` | `lai_to_veg_map`, `smooth_veg_map`, `update_soil_for_active_zones`, `iter_monthly_lai` |
-| `agramon_checks.py` | `apply_eta_artefact_floor`, `add_datetime_col`, `check_monthly_sanity` |
-| `agramon_runlog.py` | `MarkdownLog`, `log_simulation`, `build_scenario_dirname` |
-| `agramon_outputs.py` | `save_combined_outputs` (was a closure; its ten captured names are now arguments) |
-| `agramon_spinup.py` | `pick_default_spinup_year`, `run_spinup` (moved unchanged; 2.5) |
-| `agramon_diagnostics.py` | `save_forcing_diagnostics` (moved unchanged; 2.6) |
-| `agramon_mesh.py` | `load_dem_from_tif`, `initialise_project`, `smooth_dem`, `setup_dem`, `configure_boundary_conditions` (moved unchanged; 2.3) |
-| `agramon_ks.py` | per-month post-fire Ks, run key (3.4) |
-| `agramon_config.py` (added) / `agramon_forcing.py` (added) | `zroot_factors_from_args`, `feddes_params_from_args` (lazy pyCATHY import) / `subset_atmbc_for_month` |
+| `pipeline_config.py` | Machine paths, CRS codes, `LAI_THRESHOLDS`, `N_VEG_CLASSES`, `ZROOT_FACTORS`, `SCF_DEFAULT`, `scf_type`, `scf_label_for`, sanity thresholds, `ETP_TS_COLUMN_DEFAULT` |
+| `pipeline_forcing.py` | `load_monthly_lai`, `load_era5` (legacy), `load_spatial_etp`, `load_rain`, `load_agramon_et`, `load_treatments_et`, `load_all`, `build_etp_ds_from_timeseries` + helpers |
+| `pipeline_lai.py` | `lai_to_veg_map`, `smooth_veg_map`, `update_soil_for_active_zones`, `iter_monthly_lai` |
+| `pipeline_checks.py` | `apply_eta_artefact_floor`, `add_datetime_col`, `check_monthly_sanity` |
+| `runs_log.py` | `MarkdownLog`, `log_simulation`, `build_scenario_dirname` |
+| `pipeline_outputs.py` | `save_combined_outputs` (was a closure; its ten captured names are now arguments) |
+| `pipeline_spinup.py` | `pick_default_spinup_year`, `run_spinup` (moved unchanged; 2.5) |
+| `pipeline_diagnostics.py` | `save_forcing_diagnostics` (moved unchanged; 2.6) |
+| `pipeline_mesh.py` | `load_dem_from_tif`, `initialise_project`, `smooth_dem`, `setup_dem`, `configure_boundary_conditions` (moved unchanged; 2.3) |
+| `pipeline_ks.py` | per-month post-fire Ks, run key (3.4) |
+| `pipeline_config.py` (added) / `pipeline_forcing.py` (added) | `zroot_factors_from_args`, `feddes_params_from_args` (lazy pyCATHY import) / `subset_atmbc_for_month` |
 
-The main script re-imports these names, so `from Agramon_withLAI_withETp import load_dem_from_tif` (used by `plot_run_results.py`) keeps working.
+The main script re-imports these names, so `from run_cathy_lai import load_dem_from_tif` (used by `plot_run_results.py`) keeps working.
 
 ### 3.2 Still to do
 | # | Task | Status |
 |---|---|---|
-| 2.2 | **Split `run_pipeline`** into `setup_inputs`, `setup_mesh_and_dem`, `build_atmbc`, `configure_model`, `run_monthly_loop`, `save_outputs`, passing state in a small dataclass instead of ~160 locals | 🟡 6 of 6 extracted: `configure_model` -> frozen `ModelSetup` (ICs/BCs, LAI interpolation, spin-up) and `run_monthly_loop(args, inp, ms, atm, ks_cfg, ds_LAI_raster, first_iteration, spinup_done)` moved verbatim (AST-identical body, 600 lines; `run_pipeline` is now a ~12-line orchestrator). Both AST-identical moves. Per-month output readers (12.9-12.11a) moved to `lib/agramon_monthly.py` (AST-checked, `--save-monthly` -> `monthly_dir=None`). Also PSI (12.8) and the stats report (12.12b). Also veg-map prep (12.1-12.2), month index and forcing plot. Left: 12.3 soil call, 12.6 first-iteration mesh refresh (mutates n_surf/ETp_nodes, needs a state object) and sanity step 12.11c; breaking the loop body into per-month steps (12.8-12.11 output readers). Not run end-to-end |
-| 2.3 | Move DEM/mesh/BC code (`load_dem_from_tif`, `smooth_dem`, `setup_dem`, `configure_boundary_conditions`, `initialise_project`) to `agramon_mesh.py`; keep a re-export for `plot_run_results.py` | ✅ moved unchanged; re-exported (also used by the synthetic study). `_check_crs_alignment` / `load_shapefiles` stay in the main script. Checked: pyflakes, import under stubs, `smooth_dem` test; not run with CATHY. Base for the mesh-`.vtk` properties task (`TO-DO.md` 5.4) |
-| 2.4 | Replace machine auto-detection in `agramon_config.py` (username check, hard-coded Nextcloud paths) with env vars or a config file | ✅ env vars `AGRAMON_ROOT`, `AGRAMON_CODES`, `AGRAMON_LAI_PATH`, `AGRAMON_PATH_ET`; old auto-detection kept as fallback |
-| 2.5 | Move `run_spinup` / `pick_default_spinup_year` to `agramon_spinup.py` | ✅ moved unchanged with the helpers it needs; the main script re-exports the names. Checked: pyflakes, import under stubs, smoke test; not run with CATHY |
-| 2.6 | Move `save_forcing_diagnostics` (350 lines of plotting) to a diagnostics module | ✅ `agramon_diagnostics.py`, re-exported; same checks as 2.5 |
-| 2.7 | Scenario config files (TOML/YAML) instead of ~40 forwarded CLI flags in the 900-line shell runner; the old `to_run_paper.md` recipes became a list of config files | ✅ `lib/scenario_runner.py` (pure Python) replaces the shell runner: same flags, same run order (plot, PMIN, outlet, bottom, spin-up, IC) and the same skip-if-done rule (CSV log + finished `et/psi/sw_output.nc`). `run_scenarii_withETp_withLAI_ALL.sh` is now a 3-line wrapper, so old command lines still work. `run_paper_scenarios.py` calls the runner directly; its `--dry-run` now prints the real driver calls and which runs would be skipped. New in the runner: `--path2prj`, `--log-file`, `--permx-bottom` / `--ks-layer-depth` (two-layer Ks, part of the skip key) and the pass-through flags `--post-plots`, `--no-plots`, `--debug`, `--post-et-csv`, `--log-level`, `--cathy-backend`. Checked: driver calls identical to the old shell runner in 8 option sets (stubbed `python`); skip check tested on a synthetic log; smoke test `test_scenario_runner`. 🐞 fixed on the way: the old skip check compared `--zroot-factors` as typed (`2.0`) with the driver's `{v:g}` log (`2`), so runs with such factors were never skipped. Not done: the main script has no `--config file.toml` option yet (its own CLI is unchanged); not run with CATHY |
+| 2.2 | **Split `run_pipeline`** into `setup_inputs`, `setup_mesh_and_dem`, `build_atmbc`, `configure_model`, `run_monthly_loop`, `save_outputs`, passing state in a small dataclass instead of ~160 locals | 🟡 6 of 6 extracted: `configure_model` -> frozen `ModelSetup` (ICs/BCs, LAI interpolation, spin-up) and `run_monthly_loop(args, inp, ms, atm, ks_cfg, ds_LAI_raster, first_iteration, spinup_done)` moved verbatim (AST-identical body, 600 lines; `run_pipeline` is now a ~12-line orchestrator). Both AST-identical moves. Per-month output readers (12.9-12.11a) moved to `lib/pipeline_monthly.py` (AST-checked, `--save-monthly` -> `monthly_dir=None`). Also PSI (12.8) and the stats report (12.12b). Also veg-map prep (12.1-12.2), month index and forcing plot. Left: 12.3 soil call, 12.6 first-iteration mesh refresh (mutates n_surf/ETp_nodes, needs a state object) and sanity step 12.11c; breaking the loop body into per-month steps (12.8-12.11 output readers). Not run end-to-end |
+| 2.3 | Move DEM/mesh/BC code (`load_dem_from_tif`, `smooth_dem`, `setup_dem`, `configure_boundary_conditions`, `initialise_project`) to `pipeline_mesh.py`; keep a re-export for `plot_run_results.py` | ✅ moved unchanged; re-exported (also used by the synthetic study). `_check_crs_alignment` / `load_shapefiles` stay in the main script. Checked: pyflakes, import under stubs, `smooth_dem` test; not run with CATHY. Base for the mesh-`.vtk` properties task (`TO-DO.md` 5.4) |
+| 2.4 | Replace machine auto-detection in `pipeline_config.py` (username check, hard-coded Nextcloud paths) with env vars or a config file | ✅ env vars `AGRAMON_ROOT`, `AGRAMON_CODES`, `AGRAMON_LAI_PATH`, `AGRAMON_PATH_ET`; old auto-detection kept as fallback |
+| 2.5 | Move `run_spinup` / `pick_default_spinup_year` to `pipeline_spinup.py` | ✅ moved unchanged with the helpers it needs; the main script re-exports the names. Checked: pyflakes, import under stubs, smoke test; not run with CATHY |
+| 2.6 | Move `save_forcing_diagnostics` (350 lines of plotting) to a diagnostics module | ✅ `pipeline_diagnostics.py`, re-exported; same checks as 2.5 |
+| 2.7 | Scenario config files (TOML/YAML) instead of ~40 forwarded CLI flags in the 900-line shell runner; the old `to_run_paper.md` recipes became a list of config files | ✅ `lib/run_batch.py` (pure Python) replaces the shell runner: same flags, same run order (plot, PMIN, outlet, bottom, spin-up, IC) and the same skip-if-done rule (CSV log + finished `et/psi/sw_output.nc`). `run_scenarii_withETp_withLAI_ALL.sh` is now a 3-line wrapper, so old command lines still work. `run_paper_scenarios.py` calls the runner directly; its `--dry-run` now prints the real driver calls and which runs would be skipped. New in the runner: `--path2prj`, `--log-file`, `--permx-bottom` / `--ks-layer-depth` (two-layer Ks, part of the skip key) and the pass-through flags `--post-plots`, `--no-plots`, `--debug`, `--post-et-csv`, `--log-level`, `--cathy-backend`. Checked: driver calls identical to the old shell runner in 8 option sets (stubbed `python`); skip check tested on a synthetic log; smoke test `test_scenario_runner`. 🐞 fixed on the way: the old skip check compared `--zroot-factors` as typed (`2.0`) with the driver's `{v:g}` log (`2`), so runs with such factors were never skipped. Not done: the main script has no `--config file.toml` option yet (its own CLI is unchanged); not run with CATHY |
 | 2.8 | Single source for defaults: CLI default period (`--start-year 2022 --end-year 2022`) is empty while the batch runner uses 2016–2026; shell and Python defaults differ; default `ZROOT_FACTORS` (`0.05 0.25 1.0 1.5 2.0`) differ from paper runs (`0.3 0.6 2.0 3.0 5.0`) | ❓ choose the defaults |
-| 2.9 | Typed containers (`Forcing`, `BCConfig`, `KsFireConfig`) instead of long tuples/kwargs; document shapes and units of `ETp_nodes`/`rain_nodes` | ✅ `BCConfig` (agramon_config), `Forcing` (agramon_forcing, validated shapes), `AtmbcSetup.forcing`; `KsFireConfig` already typed in `utils/ks_fire_utils.py`. Not run end-to-end (no pyCATHY here) |
-| 2.10 | Replace `print` banners by `logging` | ✅ `lib/agramon_log.py` (`get_logger`, `setup_logging`); 131 `print` -> `log.info/warning/error` in the Agramon modules (level from the message prefix), stdout format unchanged by default; `--log-level`, `--log-file`. 3 multi-arg debug dumps left as `print`; plot/analysis scripts not converted. Not run end-to-end |
+| 2.9 | Typed containers (`Forcing`, `BCConfig`, `KsFireConfig`) instead of long tuples/kwargs; document shapes and units of `ETp_nodes`/`rain_nodes` | ✅ `BCConfig` (pipeline_config), `Forcing` (pipeline_forcing, validated shapes), `AtmbcSetup.forcing`; `KsFireConfig` already typed in `utils/ks_fire_utils.py`. Not run end-to-end (no pyCATHY here) |
+| 2.10 | Replace `print` banners by `logging` | ✅ `lib/pipeline_log.py` (`get_logger`, `setup_logging`); 131 `print` -> `log.info/warning/error` in the Agramon modules (level from the message prefix), stdout format unchanged by default; `--log-level`, `--log-file`. 3 multi-arg debug dumps left as `print`; plot/analysis scripts not converted. Not run end-to-end |
 | 2.11 | Split `plot_results_shared.py` (4,400 lines) by figure family (hydro, ET, LAI, recharge, GIFs) | ✅ `plot_common` (constants, helpers), `plot_maps` (veg/LAI/ET maps, GIFs), `plot_hydro_legacy`, `plot_hydro_xr`, `plot_eta`, `plot_monthly`; `plot_results_shared.py` is now a 178-line facade re-exporting all 85 names. Every function is AST-identical to the original (checked by script). Removed only code that was already dead: two earlier `plot_node_locations` definitions, the earlier `_infer_time_dim` and a duplicate `CMAP_ET` (the last definition won before the split and still does). 🐞 Note: the xarray figures were therefore always using the *second* `_infer_time_dim` (no `datetime`-first preference, raises if no time dimension): unchanged here, worth a look. Not run on real outputs |
 
 | 2.12 | Unit tests for pure functions (LAI → veg class, Ks recovery, ETa artefact floor, scenario dirname, sanity checks) + regression test for the `--dem-plot 2` empty-mesh crash | ✅ unit tests for the pure helpers are in `lib/test/test_smoke_agramon.py`; regression test added on a synthetic GeoTIFF (polygon over nodata / outside the DEM). `check_monthly_sanity` tested (bounds, ETa>ETp, water-balance arithmetic, never raises). The real `--dem-plot 2` cause is not confirmed (needs the Agramon data) |
-| 2.13 | Global mutable state: `FORCING_MODE`, `USE_ETP_FORCING`, `USE_ETP_TS_FORCING` are module globals set by `apply_forcing_mode`; replace by a field of the run configuration | ✅ frozen `ForcingMode` (`agramon_config.py`: `name`, `label`, `use_etp`, `use_etp_ts`), built in `setup_inputs`, carried in `RunInputs.forcing`; `apply_forcing_mode` and the globals are gone; the `era5` DeprecationWarning is kept. Checked: pyflakes, import + CLI parse under stubs, unit test; not run with CATHY |
+| 2.13 | Global mutable state: `FORCING_MODE`, `USE_ETP_FORCING`, `USE_ETP_TS_FORCING` are module globals set by `apply_forcing_mode`; replace by a field of the run configuration | ✅ frozen `ForcingMode` (`pipeline_config.py`: `name`, `label`, `use_etp`, `use_etp_ts`), built in `setup_inputs`, carried in `RunInputs.forcing`; `apply_forcing_mode` and the globals are gone; the `era5` DeprecationWarning is kept. Checked: pyflakes, import + CLI parse under stubs, unit test; not run with CATHY |
 | 2.14 | Hard-coded machine paths (`Nextcloud/...`) → config/env (same as 2.4) | ✅ all scripts read `AGRAMON_ROOT` (+ `AGRAMON_PATH_ET`, `AGRAMON_LAI_PATH`, `AGRAMON_CODES`, `AGRAMON_MODULE_PATH`, `AGRAMON_WB_PRJ_ROOT`); analysis scripts keep the z0272571a Nextcloud as default |
 
 ### 3.3 `run_pipeline` split: progress map (static analysis)
@@ -151,11 +151,11 @@ Boundaries follow the `[n/9]` banners and numbered comments.
 | Step | Covers | Status |
 |---|---|---|
 | `setup_inputs` | config/banner, `[1/9]`–`[3/9]`: shapefiles, forcing + LAI loading, run logging. Returns frozen `RunInputs` (11 fields). Stays in main script: reads `FORCING_MODE`/`USE_ETP_*` globals (2.13) | ✅ |
-| `setup_mesh_and_dem` | `[4/9]`–`[7/9]`: DEM load/mask/smooth, CRS checks, project init, DEM → mesh, preprocessor, grid dims. `(args, inp)` → frozen `MeshSetup` (`simu`, `raster_DEM`, `raster_DEM_masked`, `xllcorner`, `yllcorner`, `res_x`, `res_y`, `grid3d`, `N`, `M`). Stays until `agramon_mesh.py` exists (2.3) | ✅ |
+| `setup_mesh_and_dem` | `[4/9]`–`[7/9]`: DEM load/mask/smooth, CRS checks, project init, DEM → mesh, preprocessor, grid dims. `(args, inp)` → frozen `MeshSetup` (`simu`, `raster_DEM`, `raster_DEM_masked`, `xllcorner`, `yllcorner`, `res_x`, `res_y`, `grid3d`, `N`, `M`). Stays until `pipeline_mesh.py` exists (2.3) | ✅ |
 | `build_atmbc` | `[8/9]`: `ds_mesh`, ETp/rain on surface nodes, net flux, forcing diagnostics (~140 lines). `(args, inp, ms)` → frozen `AtmbcSetup` (`ds_mesh`, `n_surf`, `ETp_nodes`, `rain_nodes`, `net_flux`, `t_atmbc`, `valid_times`). Covers ETp branch and legacy ERA5 branch (there `ETp_nodes`, `rain_nodes`, `n_surf` are `None`). Stays: reads `USE_ETP_*` (2.13), calls `save_forcing_diagnostics` (2.6) | ✅ |
 | `configure_model` | BCs and IC, LAI interpolation to the DEM grid, spin-up. Consumes `MeshSetup` + `AtmbcSetup`; `n_surf` and `ds_mesh` are *rebound inside the monthly loop* (grid refresh), so they must stay plain locals for `run_monthly_loop` | ⬜ |
 | `run_monthly_loop` | ✅ ~120-line driver + `run_one_month(...)` (per-month body, moved verbatim, diff-checked) + `LoopState` dataclass for the mutable state (`first_iteration`, `n_surf`, `ds_mesh`, `grid3d`, `ETp_nodes`, `rain_nodes`, `active_zones_prev`, record lists). Not run end-to-end on real Agramon data (not available here); structure covered by smoke tests |
-| `save_outputs` | `save_combined_outputs` now in `agramon_outputs.py`; `etp_output.nc` write and final prints still inline | 🟡 closure extracted |
+| `save_outputs` | `save_combined_outputs` now in `pipeline_outputs.py`; `etp_output.nc` write and final prints still inline | 🟡 closure extracted |
 
 Findings:
 - `save_combined_outputs` was a closure over ten names, each bound exactly once in `run_pipeline` (lists/dicts mutated in place), so passing them as arguments is behaviour-preserving.
@@ -175,7 +175,7 @@ Findings:
 ## 4. Phase 3 — variants (behaviour changes, one at a time)
 
 ### Should the script be split per CATHY version and per input?
-**Recommendation: split by responsibility, not by copy.** Do not keep `Agramon_withLAI_withETp.py`, `..._withIrr.py`, `..._era5.py` as separate full scripts: ~80 % of the pipeline is identical (DEM, mesh, LAI loop, spin-up, outputs, logging), so copies would drift and bug fixes would be made several times (the Phase 1 duplicates are a small example). Isolate the *differences* behind two interfaces chosen by CLI/config flag:
+**Recommendation: split by responsibility, not by copy.** Do not keep `run_cathy_lai.py`, `..._withIrr.py`, `..._era5.py` as separate full scripts: ~80 % of the pipeline is identical (DEM, mesh, LAI loop, spin-up, outputs, logging), so copies would drift and bug fixes would be made several times (the Phase 1 duplicates are a small example). Isolate the *differences* behind two interfaces chosen by CLI/config flag:
 
 1. **Forcing provider** (`--forcing`): returns ETp and rain on the mesh. `SatelliteForcing` (`etp`), `CsvEtpForcing` (`etp_ts`, wet/dry), legacy `Era5Forcing`. Each in its own module; the pipeline calls `provider.build(...)`.
 2. **CATHY backend** (`--cathy-version`): wraps what differs between CATHY/pyCATHY builds (sketch; the `withIrr` side has not been read yet):
@@ -188,10 +188,10 @@ Findings:
 
 | # | Task | Status |
 |---|---|---|
-| 3.1 | Define `ForcingProvider` and move the three modes behind it | ✅ `ForcingProvider` + `EtpGridProvider` (etp / etp_ts) + `Era5Provider` in `agramon_forcing.py`; `build_atmbc` keeps only provenance logging and diagnostics. Equivalence vs the old inline formulas covered by a smoke test |
-| 3.2 | Define `CathyBackend`; implement `scf_lai` (current behaviour) first, then `with_irr` … | ✅ `agramon_backend.py`: `CathyBackend`/`ScfLaiBackend` (project creation + monthly processor call, `--cathy-backend`). `with_irr` deliberately NOT implemented: A/B test (TO-DO §5.2, `lib/ab_withirr`) showed it reproduces ATMBC=rain-ETp (irrigation is added to ATMPOT), so it cannot remove the ETa artefact; `get_backend('with_irr')` raises with that explanation |
+| 3.1 | Define `ForcingProvider` and move the three modes behind it | ✅ `ForcingProvider` + `EtpGridProvider` (etp / etp_ts) + `Era5Provider` in `pipeline_forcing.py`; `build_atmbc` keeps only provenance logging and diagnostics. Equivalence vs the old inline formulas covered by a smoke test |
+| 3.2 | Define `CathyBackend`; implement `scf_lai` (current behaviour) first, then `with_irr` … | ✅ `pipeline_backend.py`: `CathyBackend`/`ScfLaiBackend` (project creation + monthly processor call, `--cathy-backend`). `with_irr` deliberately NOT implemented: A/B test (TO-DO §5.2, `lib/ab_withirr`) showed it reproduces ATMBC=rain-ETp (irrigation is added to ATMPOT), so it cannot remove the ETa artefact; `get_backend('with_irr')` raises with that explanation |
 | 3.3 | **ERA5:** deprecated (`DeprecationWarning` on `--forcing era5`; `etp` stays default). Removal list: `load_era5`, the `era5` entry of `FORCING_LABELS`/`--forcing`, `ds_era5` loading, the "ERA5 point time-series" branch in `build_atmbc` (and the `datetime64[ns]` assumption), ERA5 labels in plotting code. ERA5 could stay as a small test fixture | 🟡 deprecated, ❓ remove when you confirm |
-| 3.4 | Wire `ks_fire_utils` into the monthly loop (`compute_permx_for_month` → `update_soil_for_active_zones(permx=...)`; CLI helpers `add_ks_fire_args`, `ks_fire_config_from_args` exist) and define the Ks scenario list (preset × mode). Decide surface-layer-only vs all zones (`TO-DO.md` §5.3) | 🟡 wired (opt-in) via `lib/agramon_ks.py`: `--ks-fire-mode off|time|lai|burn_severity` (+ `--ks-fire-*`) in the main script, per-month PERMX in the monthly soil update, unburned Ks before the fire date, Ks tag in the folder name, config validated at startup. All zones (like `--permx`); surface-only not implemented. The shell runner forwards `--ks-fire-*` (same for every run in the batch) and its skip-if-done check compares the new `ks_fire` column of the CSV log (rows without it = static Ks); checked on a mock log, shell runner not run end to end. Ks scenario list (preset × mode) still to define. Not run with CATHY |
+| 3.4 | Wire `ks_fire_utils` into the monthly loop (`compute_permx_for_month` → `update_soil_for_active_zones(permx=...)`; CLI helpers `add_ks_fire_args`, `ks_fire_config_from_args` exist) and define the Ks scenario list (preset × mode). Decide surface-layer-only vs all zones (`TO-DO.md` §5.3) | 🟡 wired (opt-in) via `lib/pipeline_ks.py`: `--ks-fire-mode off|time|lai|burn_severity` (+ `--ks-fire-*`) in the main script, per-month PERMX in the monthly soil update, unburned Ks before the fire date, Ks tag in the folder name, config validated at startup. All zones (like `--permx`); surface-only not implemented. The shell runner forwards `--ks-fire-*` (same for every run in the batch) and its skip-if-done check compares the new `ks_fire` column of the CSV log (rows without it = static Ks); checked on a mock log, shell runner not run end to end. Ks scenario list (preset × mode) still to define. Not run with CATHY |
 
 ---
 
@@ -230,7 +230,7 @@ Everything else in Phases 1–2 is code moved or removed without changing what r
 
 ## 8. Applying the patch (`agramon_refactor_phase1-2.patch`)
 
-Made against the working copy of `lib/Agramon_withLAI_withETp.py` shared for this work. It touches `lib/` (main script changed, five `agramon_*.py` modules added) and adds this `REFACTORING.md` at the repo root. `refactored/` holds the new main script (same name) and the `agramon_*.py` modules; copy them into the folder with `Agramon_utils.py` (`lib/`).
+Made against the working copy of `lib/run_cathy_lai.py` shared for this work. It touches `lib/` (main script changed, five `agramon_*.py` modules added) and adds this `REFACTORING.md` at the repo root. `refactored/` holds the new main script (same name) and the `agramon_*.py` modules; copy them into the folder with `Agramon_utils.py` (`lib/`).
 
 ```bash
 cd /home/ben/Nextcloud/BenCSIC/Codes/Tech4agro_org/GRwater_CATmentHYdrology/
@@ -250,8 +250,8 @@ git am /path/to/agramon_refactor_phase1-2.patch      # or: git apply ...
 
 # 4. quick checks (sibling modules next to Agramon_utils.py)
 cd lib
-python -m py_compile Agramon_withLAI_withETp.py agramon_*.py
-python Agramon_withLAI_withETp.py --help
+python -m py_compile run_cathy_lai.py agramon_*.py
+python run_cathy_lai.py --help
 ```
 
 **Undo:**
@@ -260,9 +260,9 @@ git reset --hard HEAD~1                      # if applied with 'git am'
 git apply -R /path/to/agramon_refactor_phase1-2.patch   # if applied with 'git apply'
 ```
 
-**If `--check` fails:** the main script in your tree is not the version the patch was built against (the GitHub copy differs by three lines: `MODULE_PATH` vs `EO_PATH` and the shapefile path). Do not force it; send the current `lib/Agramon_withLAI_withETp.py` and the patch will be rebuilt.
+**If `--check` fails:** the main script in your tree is not the version the patch was built against (the GitHub copy differs by three lines: `MODULE_PATH` vs `EO_PATH` and the shapefile path). Do not force it; send the current `lib/run_cathy_lai.py` and the patch will be rebuilt.
 
-**Flat folder without `lib/`:** from the folder containing `Agramon_withLAI_withETp.py`:
+**Flat folder without `lib/`:** from the folder containing `run_cathy_lai.py`:
 ```bash
 patch -p2 --dry-run < /path/to/agramon_refactor_phase1-2.patch
 patch -p2 < /path/to/agramon_refactor_phase1-2.patch

@@ -13,6 +13,26 @@ also get a DOI (§1 of the README).
 
 ## [Unreleased]
 
+### Added
+- No-fire counterfactual LAI (`--lai-scenario nofire`, `--lai-nofire-date`; `pipeline_lai.nofire_lai`): from the
+  fire date on, each pixel's LAI is its pre-fire mean for that calendar month ("same hillslope, no fire"
+  control on the burned mesh). Logged as `lai_scenario` (empty = observed), part of the skip keys,
+  forwarded by `run_batch.py`, folder tag `lai-nofire`.
+- `hyp5_nofire` (burned vs no-fire) with `[hyp5_nofire.validation] control_variant = "nofire"`: recovery
+  metrics compare every other variant with that control. `[<hyp>.validation]` now overrides `[validation]` per hypothesis.
+
+### Changed
+- `lib/` file names follow role prefixes (old names kept as shims: same module object on import,
+  and `python old_name.py ...` still runs the new script):
+  `run_*` entry points (`Agramon_withLAI_withETp` → `run_cathy_lai`, `scenario_runner` → `run_batch`,
+  `post_process` → `run_post_process`), `pipeline_*` = the former `agramon_*` modules (config, forcing, lai,
+  mesh, monthly, spinup, ks, checks, outputs, diagnostics, backend, log), `runs_*` run bookkeeping
+  (`agramon_registry` → `runs_registry`, `agramon_runlog` → `runs_log`, `run_catalog` → `runs_catalog`,
+  `clean_log` → `runs_clean_log`, `backfill_registry` → `runs_backfill`), `hyp_*` (`hypotheses_common` →
+  `hyp_common`, `hypothesis_tables` → `hyp_tables`), `analysis_*` (`analysis_ET_compare` →
+  `analysis_eta_vs_eb`, `recovery_metrics` → `analysis_recovery`). `plot_*`, `hyp1..4_*`,
+  `run_all_hypotheses`, `run_paper_scenarios` unchanged. Output file names (e.g. `recovery_metrics.csv`) unchanged.
+
 ### Fixed
 - LAI → vegetation-class thresholds: default `[1.0, 1.5, 2.0, 2.5]` → `[0.25, 0.35, 0.45, 0.55]`
   (`agramon_config.LAI_THRESHOLDS`). Agramon Sentinel-2 LAI is ~0.1-0.7 m² m⁻², so with the old values

@@ -1,4 +1,4 @@
-"""Smoke test of agramon_registry on a toy run log (no CATHY needed).
+"""Smoke test of runs_registry on a toy run log (no CATHY needed).
 
     python -I lib/test/test_registry.py
 """
@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import agramon_registry as reg  # noqa: E402
+import runs_registry as reg  # noqa: E402
 
 BASE = dict(start_year=2016, end_year=2026, ZROOT=1.0, PMIN=-50.0, SCF=1.0, watershed_nb=3,
             withLAI=1, outlet_flux=0.0, bottom_flux=0.0, spinup="off", ic_mode="pressure",
@@ -123,11 +123,11 @@ def main():
 
 
 def test_catalog_and_helpers():
-    """run_catalog on a toy log + the hypothesis-runner helpers (no CATHY needed)."""
+    """runs_catalog on a toy log + the hypothesis-runner helpers (no CATHY needed)."""
     import os
 
-    import hypotheses_common as hc
-    import run_catalog as rc
+    import hyp_common as hc
+    import runs_catalog as rc
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)

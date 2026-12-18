@@ -52,17 +52,17 @@ This repository is part of the **GRwater** project
 ```
 .
 ├── lib/                                     # simulation + post-processing code
-│   ├── Agramon_withLAI_withETp.py           # main simulation driver (documented in §4)
+│   ├── run_cathy_lai.py           # main simulation driver (documented in §4)
 │   ├── data_paths.toml                      # every INPUT path (ETp csv, LAI, EO ETa, DEM, shapefiles); see §7.1
 │   ├── agramon_*.py                         # driver modules (config, forcing, LAI, Ks, mesh, spin-up, outputs, ...)
 │   ├── plot_run_results.py                  # per-scenario post-processing (maps, hydro, monthly)
 │   ├── plot_*.py                            # plotting modules (plot_results_shared = shared figure functions)
-│   ├── analysis_ET_compare.py               # ETa vs EO energy-balance validation
+│   ├── analysis_eta_vs_eb.py               # ETa vs EO energy-balance validation
 │   ├── hypotheses.toml                      # the four hypotheses (variants, shared options)
 │   ├── hyp1_layers_Ks.py .. hyp4_SW.py      # one runner per hypothesis (see §7.2)
 │   ├── run_all_hypotheses.py                # runs / dry-runs / validates / plots all hypotheses
-│   ├── scenario_runner.py                   # batch runner: crosses dem-plot × PMIN × outlet/bottom BC × spin-up
-│   ├── run_scenarii_withETp_withLAI_ALL.sh  # deprecated wrapper around scenario_runner.py
+│   ├── run_batch.py                   # batch runner: crosses dem-plot × PMIN × outlet/bottom BC × spin-up
+│   ├── run_scenarii_withETp_withLAI_ALL.sh  # deprecated wrapper around run_batch.py
 │   └── plot_scenarii_withETp_withLAI.sh     # batch post-processor over sim_index / scenario folders
 ├── data/
 │   ├── satellite/Agramon/
@@ -80,7 +80,7 @@ This repository is part of the **GRwater** project
 
 ## 4. Code description
 
-### 4.1 Main driver — `Agramon_withLAI_withETp.py`
+### 4.1 Main driver — `run_cathy_lai.py`
 
 Runs the full pyCATHY pipeline for one scenario (one dem-plot × one set of
 boundary conditions/spin-up/PMIN):
@@ -112,7 +112,7 @@ scenario_7_plot2_outlet-free_bottom-closed_spinup-on3c_pmin-m10
 so scenarios can be told apart from folder names alone, without
 cross-referencing the CSV.
 
-**Key CLI arguments** (`python Agramon_withLAI_withETp.py --help` for the
+**Key CLI arguments** (`python run_cathy_lai.py --help` for the
 full, current list):
 
 | Group | Flag | Meaning |
@@ -140,9 +140,9 @@ calibrated to the observed Agramon LAI range 0–0.6 m² m⁻²):
 
 ### 4.2 Batch scripts
 
-- **`scenario_runner.py`** (the old `run_scenarii_withETp_withLAI.sh` is a wrapper around it) — crosses dem-plot(s) × PMIN
+- **`run_batch.py`** (the old `run_scenarii_withETp_withLAI.sh` is a wrapper around it) — crosses dem-plot(s) × PMIN
   value(s) × outlet BC (free/closed) × bottom BC (free/closed) × spin-up
-  (on/off), calling `Agramon_withLAI_withETp.py` once per combination.
+  (on/off), calling `run_cathy_lai.py` once per combination.
   Does not write a batch log file (the per-run CSV log is kept). Run
   `--help` for the full flag reference and worked examples.
 - **`plot_scenarii_withETp_withLAI.sh`** — iterates a hard-coded list of
@@ -166,21 +166,21 @@ calibrated to the observed Agramon LAI range 0–0.6 m² m⁻²):
 The CSV run log (`simulation_log*.csv`) is the single registry of runs. Besides the parameters it
 now records, per run, `status` (running / ok / failed), `seconds`, `n_months`, `sim_dir` (relative to
 `path2prj`, so the project can be moved), `param_hash`, `git_commit`, `error_tail` of a failed run and,
-for hypothesis runs, the `hypothesis` / `variant` names. It is written by `agramon_registry.py` (called
-from `agramon_runlog.log_simulation` and `run_pipeline`); a registry error never stops a run. Old logs
-still load: `python backfill_registry.py --study <study>` fills `param_hash`, `sim_dir`, `status` and
+for hypothesis runs, the `hypothesis` / `variant` names. It is written by `runs_registry.py` (called
+from `runs_log.log_simulation` and `run_pipeline`); a registry error never stops a run. Old logs
+still load: `python runs_backfill.py --study <study>` fills `param_hash`, `sim_dir`, `status` and
 `n_months` for them (a backup is written unless `--no-backup`).
 
-- **`run_catalog.py`** — one table of the runs (status, duration, months, outputs on disk, duplicates,
-  which parameters vary, optional ETa / recharge / closure): `python run_catalog.py --study <study> --metrics`,
+- **`runs_catalog.py`** — one table of the runs (status, duration, months, outputs on disk, duplicates,
+  which parameters vary, optional ETa / recharge / closure): `python runs_catalog.py --study <study> --metrics`,
   filters `--where "PMIN == -50"`, `--status ok`, `--unique`, `--csv runs_summary.csv`.
 - **`plot_compare_runs.py`** — comparison figures (response, annual totals, water balance, optional ETa
   vs EO-EB with `--eo`) for runs picked by `--sim 2 4 6` or `--where`; labels show only the parameters that
   differ. Default selection: finished, not partial, latest of each parameter set.
-- **Reuse**: `scenario_runner.py` and the hypothesis runner skip a run only when a matching one finished.
+- **Reuse**: `run_batch.py` and the hypothesis runner skip a run only when a matching one finished.
   Runs marked failed/running never count, and neither do **partial** runs (fewer than 90 % of the months of
   the longest run with the same period): the pipeline writes all NetCDFs even when months were skipped, so
-  "outputs exist" alone is not proof that a run completed. `agramon_registry.find_run(log, params, path2prj)`
+  "outputs exist" alone is not proof that a run completed. `runs_registry.find_run(log, params, path2prj)`
   does the same lookup by `param_hash` from Python.
 - The hash covers the logged parameters only. It does not cover code version (see `git_commit`) or options
   that are not in the log (e.g. `--dem-smooth-sigma`), so identical hashes are a strong hint, not a proof.
@@ -191,20 +191,20 @@ still load: `python backfill_registry.py --study <study>` fills `param_hash`, `s
 Three levels, from one run to many. All commands run from `lib/`. A *study* is a hypothesis folder,
 e.g. `<WB_PRJ_ROOT>/hypotheses/hyp1_layers_Ks` (contains `prj/`, `simulation_log.csv`, `manifest.json`).
 
-`--study` (in `run_catalog.py`, `plot_compare_runs.py`, `post_process.py`, `clean_log.py`) takes either that
+`--study` (in `runs_catalog.py`, `plot_compare_runs.py`, `run_post_process.py`, `runs_clean_log.py`) takes either that
 folder or just the hypothesis name: `--study hyp4` or `--study hyp4_SW`. The name is looked up under the
 hypotheses `out_root` (`[general] out_root` in `hypotheses.toml`, else `<wb_prj_root>/hypotheses` from
 `data_paths.toml`); a unique prefix is enough, and an ambiguous or unknown name prints the available studies.
-Print the folder in use with `python -c "from hypotheses_common import default_out_root as d; print(d())"`.
+Print the folder in use with `python -c "from hyp_common import default_out_root as d; print(d())"`.
 
 **a) One run: figures per scenario**
 
 ```bash
-python post_process.py --scenario 8          # maps, hydrographs, monthly, ETa vs EO-EB (Fig I)
+python run_post_process.py --scenario 8          # maps, hydrographs, monthly, ETa vs EO-EB (Fig I)
 
 # a run of a hypothesis study (log and prj/ come from the study)
-python post_process.py --study hyp4 --list              # sim_index values of the study
-python post_process.py --study hyp4 --scenario 0 1
+python run_post_process.py --study hyp4 --list              # sim_index values of the study
+python run_post_process.py --study hyp4 --scenario 0 1
 ```
 
 Figures go to `../Analysis/ET_compare/<scenario_dir>/`. Needs the EO ETa file and the shapefile (§7.1).
@@ -216,7 +216,7 @@ selection to one forcing (hyp4 mixes both).
 
 ```bash
 # list what exists first (status, months, which parameters vary)
-python run_catalog.py --study <study> --metrics
+python runs_catalog.py --study <study> --metrics
 
 # compare everything that finished (latest of each parameter set)
 python plot_compare_runs.py --study <study>
@@ -261,7 +261,7 @@ Shapefile paths come from `lib/data_paths.toml` (`[terrain] shapefile_dir`, rela
 default `data/microcuencas_13`). Check with:
 
 ```bash
-python -c "import agramon_config as C; print(C.SHAPEFILE_DIR, (C.SHAPEFILE_DIR/'microcuencas_13.shp').exists())"
+python -c "import pipeline_config as C; print(C.SHAPEFILE_DIR, (C.SHAPEFILE_DIR/'microcuencas_13.shp').exists())"
 ```
 
 If this prints `False`, fix `shapefile_dir` in your TOML (or point `AGRAMON_DATA_CONFIG` at your own
@@ -277,7 +277,7 @@ copy). Older versions looked in `GRwater_geophy/shapefiles` regardless of the TO
 | Rainfall | `data/satellite/Agramon/20161001_20241231_TP.nc` | NetCDF | EPSG:32630 | 2016-10-01 – 2024-12-31 | reprojected to EPSG:25830 at load time |
 | Leaf Area Index (LAI) | `data/biophysical/agramon/input/lai_monthly.nc` | NetCDF | EPSG:32630 | `[FILL IN: date range]` | monthly composite; drives the vegetation/root-depth zone map (§4.1) |
 | DEM (Agramon, 100 m) | `data/DTMplots/` (`[terrain] dem_tif` in `lib/data_paths.toml`) | GeoTIFF / `.adf` | EPSG:25830 | — | sub-plot selected via `--dem-plot 1`–`9` |
-| Plot boundaries (`microcuencas_13`) | `data/microcuencas_13/microcuencas_13.shp` (`[terrain] shapefile_dir` / `shapefile_names` in `lib/data_paths.toml`) | Shapefile | EPSG:25830 | — | read through `agramon_config.SHAPEFILE_DIR`; no `GRwater_geophy` checkout needed |
+| Plot boundaries (`microcuencas_13`) | `data/microcuencas_13/microcuencas_13.shp` (`[terrain] shapefile_dir` / `shapefile_names` in `lib/data_paths.toml`) | Shapefile | EPSG:25830 | — | read through `pipeline_config.SHAPEFILE_DIR`; no `GRwater_geophy` checkout needed |
 | ERA5 (optional alternate forcing) | external, not in `./data` | NetCDF | — | `[FILL IN]` | Copernicus C3S; used only if `USE_ETP_FORCING = False` |
 
 **Model outputs** written per scenario folder (not versioned in this
@@ -316,10 +316,10 @@ pyCATHY's requirement):
 cd lib/
 
 # Single scenario, default plot (3) and forcing period:
-python Agramon_withLAI_withETp.py
+python run_cathy_lai.py
 
 # A specific plot, boundary conditions and PMIN:
-python Agramon_withLAI_withETp.py --dem-plot 2 --outlet-flux=-1e-6 \
+python run_cathy_lai.py --dem-plot 2 --outlet-flux=-1e-6 \
     --bottom-flux=0 --pmin=-10 --start-year 2019 --end-year 2022
 
 # Batch: cross several plots/PMIN values and both outlet/spin-up settings
@@ -335,7 +335,7 @@ or supply your own data at those locations.
 
 ### 7.1 Input paths: `lib/data_paths.toml`
 
-All input data paths live in `lib/data_paths.toml` (read by `agramon_config.py`, imported by the
+All input data paths live in `lib/data_paths.toml` (read by `pipeline_config.py`, imported by the
 driver, the post-processing and the hypothesis runners): satellite ETp/rain rasters, the
 **ETp time series CSV** (`forcing.etp_csv`, columns `ET_0_wet` / `ET_0_dry`, used by
 `--forcing etp_ts`), the EO energy-balance ETa, LAI, DEM, shapefiles, CATHY project root.
