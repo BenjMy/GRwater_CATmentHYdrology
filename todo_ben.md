@@ -2,7 +2,8 @@
 - [ ] add a Ks with 2 layers scenarii for the real data (Agramon)  
 - [ ] write a more generic config file where all the input data path are defined and import it from the pipeline... 
 The idea is is to make it more generic to welcome new data that are not agramon catchements
-- [ ] the scenario_1_plot3_outlet-closed_bottom-closed_spinup-on0c_pmin-m15_ic-wt_forcing-etpts-wet-fid2 shows wrong monthly LAI in veg_map_2016_monthly
+- [x] the scenario_1_plot3_outlet-closed_bottom-closed_spinup-on0c_pmin-m15_ic-wt_forcing-etpts-wet-fid2 shows wrong monthly LAI in veg_map_2016_monthly
+  → LAI thresholds were [1, 1.5, 2, 2.5] but Agramon LAI is ~0.1-0.7: every cell was class 1 every month. Now [0.25, 0.35, 0.45, 0.55] (`--lai-thresholds`); old runs must be rerun (2026-12-18)
 - [ ] integrate plot_fig8_ETa_ETp_vs_psi into the pipeline or an existing plot file
 - [ ] improve python run_paper_scenarios.py. I want it to test different hypotheses. Create a python file for each and then a run_all_hypotheses.py file that call each of them. 
   - hyp1_layers_Ks.py would test different layers configurations (1L, 2L, various Ks way handling etc ..)

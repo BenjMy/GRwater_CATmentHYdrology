@@ -59,7 +59,8 @@ SCALARS = {
     "post-et-csv": "post_et_csv", "log-level": "log_level", "cathy-backend": "cathy_backend",
     **{f: f.replace("-", "_") for f in KS_FIRE_FLAGS},
 }
-LISTS = {"dem-plot": "dem_plot", "pmin": "pmin", "zroot-factors": "zroot_factors"}
+LISTS = {"dem-plot": "dem_plot", "pmin": "pmin", "zroot-factors": "zroot_factors",
+         "lai-thresholds": "lai_thresholds"}
 BOOLS = {"force": "force", "dry-run": "dry_run", "stop-on-error": "stop_on_error",
          "post-plots": "post_plots", "no-plots": "no_plots", "debug": "debug"}
 
@@ -76,7 +77,7 @@ DEFAULTS = {
     "post_et_csv": "", "log_level": "", "cathy_backend": "",
     **{f.replace("-", "_"): "" for f in KS_FIRE_FLAGS},
 }
-LIST_DEFAULTS = {"dem_plot": ["2"], "pmin": ["-1e35"], "zroot_factors": []}
+LIST_DEFAULTS = {"dem_plot": ["2"], "pmin": ["-1e35"], "zroot_factors": [], "lai_thresholds": []}
 
 
 @dataclass
@@ -186,6 +187,9 @@ def validate(cfg: BatchConfig) -> None:
     if l["zroot_factors"] and len(l["zroot_factors"]) != 5:
         raise SystemExit("ERROR: --zroot-factors needs exactly 5 values "
                          f"(bare sparse moderate dense very_dense), got {len(l['zroot_factors'])}")
+    if l["lai_thresholds"] and len(l["lai_thresholds"]) != 4:
+        raise SystemExit("ERROR: --lai-thresholds needs exactly 4 values (T1 T2 T3 T4), "
+                         f"got {len(l['lai_thresholds'])}")
     if bool(o["permx_bottom"]) != bool(o["ks_layer_depth"]):
         raise SystemExit("ERROR: --permx-bottom and --ks-layer-depth must be given together")
 
@@ -224,6 +228,8 @@ def driver_command(cfg: BatchConfig, run: Run) -> list[str]:
         c += ["--ic-mode", "pressure", f"--ic-pressure-head={o['ic_pressure_head']}"]
     if cfg.lists["zroot_factors"]:
         c += ["--zroot-factors", *cfg.lists["zroot_factors"]]
+    if cfg.lists["lai_thresholds"]:
+        c += ["--lai-thresholds", *cfg.lists["lai_thresholds"]]
     if o["zroot"] != DEFAULTS["zroot"]:
         c += [f"--zroot={o['zroot']}"]
     if o["permx"]:
@@ -317,6 +323,15 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
             mask &= df["permx"].isna()
     if "SCF" in df.columns:
         mask &= close(df["SCF"], float(o["scf"]) if o["scf"] else 1.0)
+    # LAI class thresholds: rows without the column used the legacy 1/1.5/2/2.5 boundaries
+    # (every Agramon cell in class 1), so they never match the current default
+    from agramon_config import LAI_THRESHOLDS, LEGACY_LAI_THRESHOLDS, lai_thresholds_key
+    expected_lai = lai_thresholds_key(cfg.lists["lai_thresholds"] or LAI_THRESHOLDS)
+    legacy_lai = lai_thresholds_key(LEGACY_LAI_THRESHOLDS)
+    if "lai_thresholds" in df.columns:
+        mask &= df["lai_thresholds"].fillna(legacy_lai).astype(str) == expected_lai
+    elif expected_lai != legacy_lai:
+        mask &= False
     expected_ks = _ks_key(cfg)
     if "ks_fire" in df.columns:
         mask &= df["ks_fire"].fillna("off").astype(str) == expected_ks
@@ -387,6 +402,7 @@ def describe(cfg: BatchConfig, runs: list) -> None:
                                               f"{o['etp_ts_feature_id'] or 'auto from plot'})"
                                               if o["forcing"] == "etp_ts" else ""))
     print(f"zroot-factors : {' '.join(l['zroot_factors']) or '(driver default)'}")
+    print(f"lai-thresholds: {' '.join(l['lai_thresholds']) or '(driver default)'}")
     print(f"PERMX (Ks)    : {o['permx'] + ' m/s' if o['permx'] else '(pyCATHY default)'}")
     print(f"SCF           : {o['scf']}")
     print(f"skip-existing : {'disabled (--force)' if cfg.flags['force'] else 'enabled'}")

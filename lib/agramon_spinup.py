@@ -116,7 +116,7 @@ def run_spinup(
             md_log.warn("No LAI data available — spin-up skipped entirely.")
         return first_iteration, False
 
-    veg_map_remapped, remap = lai_to_veg_map(simu, lai0)
+    veg_map_remapped, remap = lai_to_veg_map(simu, lai0, getattr(args, "lai_thresholds", None))
     veg_map = smooth_veg_map(veg_map_remapped)
     _, veg_valid = simu._check_outside_DEM(veg_map)
     simu.update_veg_map(veg_map, maxveg=N_VEG_CLASSES)

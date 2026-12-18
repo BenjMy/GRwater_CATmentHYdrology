@@ -89,6 +89,7 @@ from agramon_config import (
     LAI_PATH,
     SHAPEFILE_DIR,
     SHAPEFILE_NAMES,
+    LAI_THRESHOLDS,
     N_VEG_CLASSES,
     NATIVE_CRS,
     PathET,
@@ -101,6 +102,8 @@ from agramon_config import (
     feddes_params_from_args,
     scf_type,
     zroot_factors_from_args,
+    lai_thresholds_key,
+    check_lai_thresholds,
 )
 from agramon_mesh import (  # noqa: F401  (moved, REFACTORING 2.3)
     configure_boundary_conditions,
@@ -169,6 +172,15 @@ def _parse_args() -> argparse.Namespace:
                      help="Shared CSV log file")
 
     veg = p.add_argument_group("Root depth mapping")
+    veg.add_argument(
+        "--lai-thresholds", type=float, nargs=4, default=list(LAI_THRESHOLDS),
+        metavar=("T1", "T2", "T3", "T4"),
+        help="LAI class boundaries (m2 m-2, upper-inclusive) between the 5 "
+             "vegetation classes bare | sparse | moderate | dense | very dense. "
+             f"Default {' '.join(f'{v:g}' for v in LAI_THRESHOLDS)} (agramon_config / "
+             "data_paths.toml [vegetation] lai_thresholds). Part of a run's identity "
+             "in the CSV log."
+    )
     veg.add_argument(
         "--zroot-factors", type=float, nargs=5, default=list(ZROOT_FACTORS.values()),
         metavar=("BARE", "SPARSE", "MODERATE", "DENSE", "VERY_DENSE"),
@@ -412,7 +424,12 @@ def _parse_args() -> argparse.Namespace:
     # post-fire Ks recovery (opt-in; default 'off' = static --permx, unchanged behaviour)
     KsFire.add_ks_fire_args(p)
     p.set_defaults(ks_fire_date=FIRE_DATE_DEFAULT)
-    return p.parse_args()
+    args = p.parse_args()
+    try:
+        args.lai_thresholds = check_lai_thresholds(args.lai_thresholds)
+    except ValueError as exc:
+        p.error(f"--lai-thresholds: {exc}")
+    return args
 
 
 # ── Helper: CRS alignment check ───────────────────────────────────────────────
@@ -534,6 +551,8 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
     log.info(f"  ZROOT          : {args.zroot} m  |  PMIN : {args.pmin} m  |  SCF : {scf_label}")
     log.info(f"  ZROOT factors  : {args.zroot_factors} "
           f"(bare/sparse/moderate/dense/very_dense)")
+    log.info(f"  LAI thresholds : {lai_thresholds_key(args.lai_thresholds)} m2 m-2 "
+          f"(class boundaries 1|2|3|4|5)")
     log.info(f"  Feddes (FP)    : {feddes_label}")
     log.info(f"  PERMX (Ks)     : {banner_permx_label}")
     log.info(f"  Post-fire Ks   : {ks_banner_label(ks_cfg)}")
@@ -607,6 +626,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         etp_ts_column=args.etp_ts_column,
         etp_ts_feature_id=etp_ts_fid,
         ks_fire=ks_key(args),
+        lai_thresholds=args.lai_thresholds,
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -650,6 +670,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         "ZROOT / PMIN / SCF": f"{args.zroot} m / {args.pmin} m / {scf_label}",
         "ZROOT factors (bare/sparse/moderate/dense/very_dense)":
             ",".join(f"{v:g}" for v in args.zroot_factors),
+        "LAI class thresholds (m2 m-2)": lai_thresholds_key(args.lai_thresholds),
         "PERMX / Ks override": (
             "pyCATHY default" if args.permx is None
             else f"PERMX={args.permx:.3e} m/s, PERMY ratio={args.permy_ratio}, "
@@ -1291,7 +1312,8 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
 
     # 12.1  LAI → consecutive vegetation map + remap dict
     (veg_map, remap, veg_valid,
-     veg_map_semantic, inv_remap) = prepare_month_vegetation(simu, lai_2d, dt)
+     veg_map_semantic, inv_remap) = prepare_month_vegetation(
+        simu, lai_2d, dt, getattr(args, "lai_thresholds", None))
     lai_history[dt]       = lai_2d.copy()
     veg_map_history[dt]   = veg_map_semantic
 
