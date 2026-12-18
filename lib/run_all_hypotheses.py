@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-run_all_hypotheses.py - run every hypothesis (hyp1..hyp4), validate vs EO-EB ETa and plot
+run_all_hypotheses.py - run every hypothesis (hyp1..hyp5), validate vs EO-EB ETa and plot
 =======================================================================================
-Calls hyp1_layers_Ks.py ... hyp4_SW.py (all defined in hypotheses.toml). Each hypothesis keeps its
+Calls hyp1_layers_Ks.py ... hyp5_nofire.py (all defined in hypotheses.toml). Each hypothesis keeps its
 runs in its own study folder <out_root>/<hyp>/ ; a cross-hypothesis summary is written to
 <out_root>/summary_metrics.csv (skill + mean ETa / recharge / saturation + post-fire mm/yr per variant),
 summary_period_totals.csv and summary_skill.png.
@@ -25,7 +25,7 @@ from pathlib import Path
 from hyp_common import add_common_args, default_out_root, load_hypotheses, study_dir
 
 HERE = Path(__file__).resolve().parent
-MODULES = ("hyp1_layers_Ks", "hyp2_LAI_SCF", "hyp3_ic", "hyp4_SW")   # one file per hypothesis
+MODULES = ("hyp1_layers_Ks", "hyp2_LAI_SCF", "hyp3_ic", "hyp4_SW", "hyp5_nofire")   # one file per hypothesis
 
 
 def select(hyps: dict, only) -> list:
