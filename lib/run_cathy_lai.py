@@ -1659,25 +1659,42 @@ def run_monthly_loop(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
     })
 
 
+def _error_tail(exc: BaseException) -> str:
+    """Short one-line error text kept in the run registry (``error_tail``)."""
+    import traceback
+    return (f"{type(exc).__name__}: {exc} | "
+            + " ".join(traceback.format_exc().splitlines()[-4:]))
+
+
+def _post_plots(args: argparse.Namespace, inp) -> None:
+    """Optional ``--post-plots``: run_post_process on the finished scenario (never raises)."""
+    if not getattr(args, "post_plots", False):
+        return
+    try:
+        from run_post_process import post_process_scenario
+        post_process_scenario(inp.sim_index, log_csv=Path(".").resolve() / args.log_file,
+                              path2prj=args.path2prj, dem_res=5,
+                              et_csv=getattr(args, "post_et_csv", None))
+    except Exception as exc:
+        log.warning(f"  Warning: post-processing plots failed ({exc})")
+
+
 def run_pipeline(args: argparse.Namespace) -> None:
     """Execute the full pyCATHY + LAI + ETp simulation pipeline."""
     setup_logging(getattr(args, "log_level", "INFO"), getattr(args, "log_to_file", None))
 
     import time
-    import traceback
     t0 = time.monotonic()
     try:
         inp = setup_inputs(args)
     except BaseException as exc:
         # the run may already have its CSV row (log_simulation) without a returned sim_index
-        registry_safe(fail_last_started, seconds=time.monotonic() - t0,
-                      error_tail=f"{type(exc).__name__}: {exc} | "
-                                 + " ".join(traceback.format_exc().splitlines()[-4:]))
+        registry_safe(fail_last_started, seconds=time.monotonic() - t0, error_tail=_error_tail(exc))
         raise
 
     # registry bookkeeping: status/duration/folder of this run in the CSV run log
     reg_log = Path(".").resolve() / args.log_file
-    reg_dir = Path(args.path2prj) / "outputs" / inp.scenario_dirname
+    reg = dict(sim_dir=Path(args.path2prj) / "outputs" / inp.scenario_dirname, path2prj=args.path2prj)
     try:
         ks_cfg = ks_config_from_args(args)   # per-month post-fire Ks (off by default)
 
@@ -1691,21 +1708,11 @@ def run_pipeline(args: argparse.Namespace) -> None:
         run_monthly_loop(args, inp, ms, atm, ks_cfg, cfg.ds_LAI_raster,
                          cfg.first_iteration, cfg.spinup_done)
     except BaseException as exc:
-        registry_safe(finish_run, reg_log, inp.sim_index, "failed",
-                      seconds=time.monotonic() - t0, sim_dir=reg_dir, path2prj=args.path2prj,
-                      error_tail=f"{type(exc).__name__}: {exc} | "
-                                 + " ".join(traceback.format_exc().splitlines()[-4:]))
+        registry_safe(finish_run, reg_log, inp.sim_index, "failed", seconds=time.monotonic() - t0,
+                      error_tail=_error_tail(exc), **reg)
         raise
-    registry_safe(finish_run, reg_log, inp.sim_index, "ok",
-                  seconds=time.monotonic() - t0, sim_dir=reg_dir, path2prj=args.path2prj)
-    if getattr(args, "post_plots", False):
-        try:
-            from run_post_process import post_process_scenario
-            post_process_scenario(inp.sim_index, log_csv=Path(".").resolve() / args.log_file,
-                                  path2prj=args.path2prj, dem_res=5,
-                                  et_csv=getattr(args, "post_et_csv", None))
-        except Exception as exc:
-            log.warning(f"  Warning: post-processing plots failed ({exc})")
+    registry_safe(finish_run, reg_log, inp.sim_index, "ok", seconds=time.monotonic() - t0, **reg)
+    _post_plots(args, inp)
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────

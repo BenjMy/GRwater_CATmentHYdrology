@@ -896,8 +896,9 @@ def test_agramon_log():
         L.setup_logging("WARNING", str(f)); L.setup_logging("WARNING", str(f))  # idempotent
         log.info("quiet"); log.error("boom")
     assert buf.getvalue() == "boom\n" and "ERROR" in f.read_text() and "quiet" not in f.read_text()
+    # idempotent: one handler for this file (pytest adds its own FileHandler, so filter by path)
     assert len([h for h in logging.getLogger("agramon").handlers
-                if isinstance(h, logging.FileHandler)]) == 1
+                if isinstance(h, logging.FileHandler) and h.baseFilename == str(f.resolve())]) == 1
     try:
         L.setup_logging("LOUD")
     except ValueError:
