@@ -15,25 +15,27 @@ import xarray as xr
 from scipy.ndimage import binary_dilation, gaussian_filter, label as sp_label
 from scipy.stats import mode
 
-from agramon_config import LAI_THRESHOLDS, N_VEG_CLASSES, ZROOT_FACTORS, scf_label_for
+from agramon_config import LAI_THRESHOLDS, N_VEG_CLASSES, check_lai_thresholds, ZROOT_FACTORS, scf_label_for
 from agramon_log import get_logger
 
 log = get_logger(__name__)
 
 
-def lai_to_veg_map(simu, lai_2d: np.ndarray) -> tuple[np.ndarray, dict[int, int]]:
+def lai_to_veg_map(simu, lai_2d: np.ndarray,
+                   thresholds=None) -> tuple[np.ndarray, dict[int, int]]:
     """
     Convert a 2-D LAI field to an integer vegetation-class map with
     *consecutive* classes starting at 1, as required by pyCATHY.
 
-    Semantic classes (thresholds = ``agramon_config.LAI_THRESHOLDS``,
-    calibrated to the observed Agramon LAI range ~1 – 3 m² m⁻²)
+    Semantic classes, thresholds t1..t4 = ``thresholds`` (default
+    ``agramon_config.LAI_THRESHOLDS`` = 0.25 / 0.35 / 0.45 / 0.55, matched to
+    the observed Agramon LAI range ~0.1 - 0.7 m2 m-2); upper-inclusive:
     ---------------------------------------------------------------------------
-    1 : LAI ≤ 1.0            (very low / bare; burnt, post-fire)
-    2 : 1.0 < LAI ≤ 1.5     (low / sparse)
-    3 : 1.5 < LAI ≤ 2.0     (moderate)
-    4 : 2.0 < LAI ≤ 2.5     (high / dense)
-    5 : LAI > 2.5            (very high / very dense)
+    1 : LAI <= t1            (very low / bare; burnt, post-fire)
+    2 : t1 < LAI <= t2       (low / sparse)
+    3 : t2 < LAI <= t3       (moderate)
+    4 : t3 < LAI <= t4       (high / dense)
+    5 : LAI > t4             (very high / very dense)
 
     Returns
     -------
@@ -43,7 +45,8 @@ def lai_to_veg_map(simu, lai_2d: np.ndarray) -> tuple[np.ndarray, dict[int, int]
     N = int(simu.hapin["N"])
     M = int(simu.hapin["M"])
     veg = np.ones((M, N), dtype=int)
-    for i, thresh in enumerate(LAI_THRESHOLDS, start=2):
+    thr = check_lai_thresholds(LAI_THRESHOLDS if thresholds is None else thresholds)
+    for i, thresh in enumerate(thr, start=2):
         veg[lai_2d > thresh] = i
 
     # NOTE: remap is intentionally the IDENTITY mapping over the fixed set of

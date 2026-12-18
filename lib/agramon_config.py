@@ -147,12 +147,35 @@ TARGET_CRS = DATA_CFG["crs"]["target"]
 NATIVE_CRS = DATA_CFG["crs"]["native"]
 
 # LAI class boundaries  [very low | low | moderate | high | very high]
-# Calibrated to the observed LAI range (~1 – 3 m² m⁻²), spaced evenly so each
-# class is actually used: pre-fire canopy mostly in classes 4-5, burnt /
-# post-fire pixels (LAI ~ 1) falling into class 1.
-# (Previous values for a 0 – 0.6 range were [0.1, 0.25, 0.4, 0.55]; with
-# LAI >= 1 those put every pixel in the top class.)
-LAI_THRESHOLDS = [1.0, 1.5, 2.0, 2.5]
+# Fixed values matched to the observed Agramon Sentinel-2 LAI (lai_monthly.nc,
+# m2 m-2): 5-95 % range 0.10-0.70 over 2015-2025, yearly median ~0.40 before
+# the fire and ~0.16-0.24 after it. Fixed (not data-quantile) boundaries keep a
+# class physically identical between catchments (burned vs control) and
+# through time. Override per run with --lai-thresholds, or per site with
+# `lai_thresholds` in the [vegetation] section of data_paths.toml.
+# 🐞 The previous default [1.0, 1.5, 2.0, 2.5] (written for a ~1-3 LAI range)
+# put every Agramon cell in class 1 for every month, so LAI never changed
+# ZROOT / Feddes. Runs logged without an `lai_thresholds` column used it
+# (LEGACY_LAI_THRESHOLDS); the skip-if-done check never reuses them.
+LEGACY_LAI_THRESHOLDS = [1.0, 1.5, 2.0, 2.5]
+LAI_THRESHOLDS_DEFAULT = [0.25, 0.35, 0.45, 0.55]
+
+
+def check_lai_thresholds(values) -> list:
+    """Return ``values`` as floats; raise ValueError unless 4 strictly increasing numbers."""
+    vals = [float(v) for v in values]
+    if len(vals) != 4 or any(b <= a for a, b in zip(vals, vals[1:])):
+        raise ValueError(f"LAI thresholds must be 4 strictly increasing values, got {values}")
+    return vals
+
+
+LAI_THRESHOLDS = check_lai_thresholds(
+    DATA_CFG.get("vegetation", {}).get("lai_thresholds", LAI_THRESHOLDS_DEFAULT))
+
+
+def lai_thresholds_key(values) -> str:
+    """Text of the thresholds as logged in the run CSV ("0.25,0.35,0.45,0.55")."""
+    return ",".join(f"{float(v):g}" for v in values)
 
 # Fixed number of semantic vegetation classes (very low / low / moderate /
 # high / very high; the CLI calls them bare / sparse / moderate / dense / very
@@ -164,11 +187,11 @@ N_VEG_CLASSES = len(LAI_THRESHOLDS) + 1  # = 5
 
 # Vegetation zone → root-depth multiplier
 ZROOT_FACTORS = {
-    1: 0.05,   # very low LAI  (LAI <= 1.0; burnt / post-fire)
-    2: 0.25,   # low           (1.0 < LAI <= 1.5)
-    3: 1.0,    # moderate      (1.5 < LAI <= 2.0)
-    4: 1.5,    # high          (2.0 < LAI <= 2.5)
-    5: 2.0,    # very high     (LAI > 2.5)
+    1: 0.05,   # very low LAI  (LAI <= t1; burnt / post-fire)
+    2: 0.25,   # low           (t1 < LAI <= t2)
+    3: 1.0,    # moderate      (t2 < LAI <= t3)
+    4: 1.5,    # high          (t3 < LAI <= t4)
+    5: 2.0,    # very high     (LAI > t4)   t1..t4 = LAI_THRESHOLDS
 }
 
 

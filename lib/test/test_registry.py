@@ -42,6 +42,9 @@ def main():
         etp = {**BASE, "forcing_mode": "etp"}
         assert reg.param_hash({**etp, "etp_ts_column": "x"}) == reg.param_hash({**etp, "forcing_mode": ""})
         assert reg.param_hash({**BASE, "ks_fire": "off"}) == reg.param_hash(BASE)
+        # LAI class thresholds: empty (legacy row) == "1,1.5,2,2.5"; the new default differs
+        assert reg.param_hash({**BASE, "lai_thresholds": "1,1.5,2,2.5"}) == reg.param_hash(BASE)
+        assert reg.param_hash({**BASE, "lai_thresholds": "0.25,0.35,0.45,0.55"}) != reg.param_hash(BASE)
 
         # run 0: legacy row (no registry columns), finished folder on disk
         _log(log, 0, BASE)

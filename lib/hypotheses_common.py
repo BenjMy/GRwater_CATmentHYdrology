@@ -235,6 +235,17 @@ def _run_tee(cmd, cwd, env, keep: int = 15) -> tuple:
     return p.wait(), " | ".join(t for t in tail if t)[-500:]
 
 
+# LAI class thresholds of manifest entries written before the key existed (agramon_config)
+LEGACY_LAI_KEY = "1,1.5,2,2.5"
+
+
+def _lai_key(v: "Variant") -> str:
+    """LAI class thresholds a variant runs with ("0.25,0.35,0.45,0.55"): its own
+    ``lai-thresholds`` or the driver default (agramon_config.LAI_THRESHOLDS)."""
+    from agramon_config import LAI_THRESHOLDS, lai_thresholds_key
+    return lai_thresholds_key(v.args.get("lai-thresholds") or LAI_THRESHOLDS)
+
+
 def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=(),
                  post_plots=False, stop_on_error=False) -> dict:
     """Run the variants (skipping finished ones); returns the updated manifest."""
@@ -245,9 +256,13 @@ def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=()
             continue
         done = manifest.get(v.name, {})
         sim_dir = entry_sim_dir(study, done)
+        lai_key = _lai_key(v)
         if not force and done.get("status") == "ok" and sim_dir and (sim_dir / "et_output.nc").exists():
-            print(f"[{h.key}] {v.name}: already done -> {sim_dir.name} (use --force to rerun)")
-            continue
+            if done.get("lai_thresholds", LEGACY_LAI_KEY) == lai_key:
+                print(f"[{h.key}] {v.name}: already done -> {sim_dir.name} (use --force to rerun)")
+                continue
+            print(f"[{h.key}] {v.name}: finished run used LAI thresholds "
+                  f"{done.get('lai_thresholds', LEGACY_LAI_KEY)}, now {lai_key} -> rerun")
         cmd = variant_command(h, v, study, extra, post_plots)
         print(f"\n[{h.key}] {v.name}\n  " + " ".join(cmd), flush=True)
         before = _scenario_dirs(study / "prj")
@@ -257,7 +272,8 @@ def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=()
         rc, err_tail = _run_tee(cmd, HERE, env)
         new = sorted(_scenario_dirs(study / "prj") - before, key=lambda p: p.stat().st_mtime)
         ok = rc == 0 and bool(new)
-        manifest[v.name] = {"group": v.group, "args": v.args, "returncode": rc,
+        manifest[v.name] = {"group": v.group, "args": v.args, "lai_thresholds": lai_key,
+                            "returncode": rc,
                             "status": "ok" if ok else "failed",
                             "sim_dir": new[-1].relative_to(study / "prj").as_posix() if new else None,
                             "seconds": round(time.time() - t0)}

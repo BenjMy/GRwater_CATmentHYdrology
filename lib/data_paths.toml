@@ -32,6 +32,7 @@ et_csv      = "agramon_ET.csv"              # single-series ET csv (same folder)
 [vegetation]
 dir  = "/home/z0272571a@campus.csic.es/Documentos/GitHub/GRwater_CATmentHYdrology/data/biophysical/agramon/input"   # relative to root
 file = "lai_monthly.nc"                     # monthly LAI
+# lai_thresholds = [0.25, 0.35, 0.45, 0.55]  # LAI class boundaries (m2 m-2) for this site; default in agramon_config
 
 [terrain]                                   # relative to the repo root unless absolute
 dem_tif         = "DTMplots/20250618_AGRAMON100m_micasense_dtm.tif"

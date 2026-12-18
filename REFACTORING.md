@@ -55,7 +55,7 @@ Referenced in code but **not in the upload** (check they are in the repo): `plot
 5. Map ETp and rain to surface nodes, build ATMBC arrays (net flux = rain − ETp; alternative in `TO-DO.md` §5.2).
 6. Configure soil, ICs, BCs; write the `etp_output.nc` artifact.
 7. Optional spin-up: cycle one year of forcing N times.
-8. **Main loop, one CATHY run per calendar month:** monthly LAI → 5 vegetation classes (bare/sparse/moderate/dense/very dense; `LAI_THRESHOLDS = [1.0, 1.5, 2.0, 2.5]`); class → root depth (`ZROOT = --zroot × factor`); update soil/veg table (`update_soil_for_active_zones`) with SCF + Feddes; run processor; apply ETa artefact floor and monthly sanity checks.
+8. **Main loop, one CATHY run per calendar month:** monthly LAI → 5 vegetation classes (bare/sparse/moderate/dense/very dense; `LAI_THRESHOLDS = [0.25, 0.35, 0.45, 0.55]`, `--lai-thresholds`; was `[1.0, 1.5, 2.0, 2.5]`, which put every Agramon cell in class 1); class → root depth (`ZROOT = --zroot × factor`); update soil/veg table (`update_soil_for_active_zones`) with SCF + Feddes; run processor; apply ETa artefact floor and monthly sanity checks.
 9. Aggregate and write NetCDF outputs (`psi_output.nc`, `sw_output.nc`, `et_output.nc`, `etp_output.nc`, …) into `scenario_<n>_<tag>/`.
 
 Scenario folders are self-describing, e.g. `scenario_7_plot2_outlet-free_bottom-closed_spinup-on3c_pmin-m50_ic-wt[_forcing-etpts-wet-fid1]`.
