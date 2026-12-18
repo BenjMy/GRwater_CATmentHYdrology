@@ -52,7 +52,8 @@ pmin = "-50"
 scf = "1"
 permx = "6e-4"
 zroot-factors = ["0.3", "0.6", "2.0", "3.0", "5.0"]
-no-spinup = true
+no-spinup = false                   # spin-up on for every run (Ben, 2026-12-18) ...
+spinup-cycles = "3"                 # ... 3 cycles of the first complete forcing year (2017)
 
 # ── hyp1: vertical layering and Ks handling ─────────────────────────────────────
 # 1L = one Ks for the whole column; 2L = top layer (--permx) over a deeper, tighter layer
@@ -84,7 +85,7 @@ pmin = ["-15", "-150", "-1e35"]
 
 # ── hyp3: initial condition and spin-up ─────────────────────────────────────────
 [hyp3_ic]
-description = "Initial pressure head / water-table depth, with and without spin-up"
+description = "Initial pressure head / water-table depth (all spun up), plus two no-spin-up controls"
 variants = [
   { name = "p-10",          group = "pressure", ic-mode = "pressure", ic-pressure-head = "-10" },
   { name = "p-50",          group = "pressure", ic-mode = "pressure", ic-pressure-head = "-50" },
@@ -93,8 +94,8 @@ variants = [
   { name = "wt1",           group = "water table", ic-mode = "wt", ic-wtposition = "1.0" },
   { name = "wt3",           group = "water table", ic-mode = "wt", ic-wtposition = "3.0" },
   { name = "wt10",          group = "water table", ic-mode = "wt", ic-wtposition = "10.0" },
-  { name = "p-100_spinup3", group = "spin-up", ic-mode = "pressure", ic-pressure-head = "-100", no-spinup = false, spinup-cycles = "3" },
-  { name = "wt1_spinup3",   group = "spin-up", ic-mode = "wt", ic-wtposition = "1.0", no-spinup = false, spinup-cycles = "3" },
+  { name = "p-100_nospinup", group = "no spin-up", ic-mode = "pressure", ic-pressure-head = "-100", no-spinup = true },
+  { name = "wt1_nospinup",   group = "no spin-up", ic-mode = "wt", ic-wtposition = "1.0", no-spinup = true },
 ]
 
 # ── hyp4: ETp forcing (wet vs dry Shuttleworth-Wallace) ─────────────────────────
