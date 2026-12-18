@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import os
 import subprocess
 import sys
 import time
@@ -115,6 +116,34 @@ def default_out_root() -> Path:
     return Path(WB_PRJ_ROOT) / "hypotheses"
 
 
+def resolve_study(arg, config: Path = DEFAULT_CONFIG) -> Path:
+    """
+    Study folder from ``--study``: either a path, or just the hypothesis name / prefix (``hyp4``,
+    ``hyp4_SW``), looked up under the hypotheses out_root of the config (hypotheses.toml
+    ``[general] out_root``, else ``<wb_prj_root>/hypotheses`` from data_paths.toml). An existing folder,
+    or anything that looks like a path, is used as given. Exits with the list of choices if the name
+    matches nothing or several studies.
+    """
+    text = str(arg)
+    path = Path(text).expanduser()
+    if path.is_dir() or any(c in text for c in "/\\") or text.startswith((".", "~")):
+        return path
+    try:
+        hyps = load_hypotheses(config)
+    except Exception:                                  # unreadable config: fall back to the folders on disk
+        hyps = {}
+    root = Path(next((h.out_root for h in hyps.values() if h.out_root), None) or default_out_root())
+    on_disk = [d.name for d in sorted(root.iterdir()) if d.is_dir() and (d / "simulation_log.csv").exists()] \
+        if root.is_dir() else []
+    names = list(dict.fromkeys(on_disk + list(hyps)))
+    hits = [n for n in names if n == text] or [n for n in names if n.startswith(text)]
+    if len(hits) == 1:
+        return root / hits[0]
+    choices = ", ".join(names) or "none found"
+    raise SystemExit(f"--study {text!r}: " + ("ambiguous" if hits else "no study of that name")
+                     + f" under {root}\n  available: {choices}")
+
+
 def study_dir(h: Hypothesis, out_root: Path | None = None) -> Path:
     return Path(out_root or h.out_root or default_out_root()) / h.key
 
@@ -178,9 +207,43 @@ def save_manifest(study: Path, manifest: dict) -> None:
     (study / MANIFEST).write_text(json.dumps(manifest, indent=2, default=str))
 
 
+def entry_sim_dir(study: Path, entry: dict):
+    """Scenario folder of a manifest entry, or None. A relative sim_dir is read against
+    <study>/prj; an absolute one (manifests written before the registry) is used as stored."""
+    sd = (entry or {}).get("sim_dir")
+    if not sd:
+        return None
+    p = Path(sd)
+    return p if p.is_absolute() else study / "prj" / p
+
+
 def _scenario_dirs(prj: Path) -> set:
     outs = prj / "outputs"
     return set(outs.glob("scenario_*")) if outs.exists() else set()
+
+
+def _run_tee(cmd, cwd, env, keep: int = 15) -> tuple:
+    """Run ``cmd``; stdout is inherited, stderr is echoed live and its last ``keep`` lines are
+    returned as one line: ``(returncode, stderr_tail)`` (what the manifest keeps for a failed run)."""
+    import collections
+    tail = collections.deque(maxlen=keep)
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, stderr=subprocess.PIPE, text=True, errors="replace")
+    for line in p.stderr:
+        sys.stderr.write(line)
+        sys.stderr.flush()
+        tail.append(line.rstrip())
+    return p.wait(), " | ".join(t for t in tail if t)[-500:]
+
+
+# LAI class thresholds of manifest entries written before the key existed (agramon_config)
+LEGACY_LAI_KEY = "1,1.5,2,2.5"
+
+
+def _lai_key(v: "Variant") -> str:
+    """LAI class thresholds a variant runs with ("0.25,0.35,0.45,0.55"): its own
+    ``lai-thresholds`` or the driver default (agramon_config.LAI_THRESHOLDS)."""
+    from agramon_config import LAI_THRESHOLDS, lai_thresholds_key
+    return lai_thresholds_key(v.args.get("lai-thresholds") or LAI_THRESHOLDS)
 
 
 def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=(),
@@ -192,21 +255,30 @@ def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=()
         if only and v.name not in only:
             continue
         done = manifest.get(v.name, {})
-        sim_dir = Path(done["sim_dir"]) if done.get("sim_dir") else None
+        sim_dir = entry_sim_dir(study, done)
+        lai_key = _lai_key(v)
         if not force and done.get("status") == "ok" and sim_dir and (sim_dir / "et_output.nc").exists():
-            print(f"[{h.key}] {v.name}: already done -> {sim_dir.name} (use --force to rerun)")
-            continue
+            if done.get("lai_thresholds", LEGACY_LAI_KEY) == lai_key:
+                print(f"[{h.key}] {v.name}: already done -> {sim_dir.name} (use --force to rerun)")
+                continue
+            print(f"[{h.key}] {v.name}: finished run used LAI thresholds "
+                  f"{done.get('lai_thresholds', LEGACY_LAI_KEY)}, now {lai_key} -> rerun")
         cmd = variant_command(h, v, study, extra, post_plots)
         print(f"\n[{h.key}] {v.name}\n  " + " ".join(cmd), flush=True)
         before = _scenario_dirs(study / "prj")
         t0 = time.time()
-        rc = subprocess.run(cmd, cwd=HERE).returncode
+        # the driver stamps these in its registry row (agramon_registry.start_run)
+        env = {**os.environ, "AGRAMON_HYPOTHESIS": h.key, "AGRAMON_VARIANT": v.name}
+        rc, err_tail = _run_tee(cmd, HERE, env)
         new = sorted(_scenario_dirs(study / "prj") - before, key=lambda p: p.stat().st_mtime)
         ok = rc == 0 and bool(new)
-        manifest[v.name] = {"group": v.group, "args": v.args, "returncode": rc,
+        manifest[v.name] = {"group": v.group, "args": v.args, "lai_thresholds": lai_key,
+                            "returncode": rc,
                             "status": "ok" if ok else "failed",
-                            "sim_dir": str(new[-1]) if new else None,
+                            "sim_dir": new[-1].relative_to(study / "prj").as_posix() if new else None,
                             "seconds": round(time.time() - t0)}
+        if not ok:
+            manifest[v.name]["error_tail"] = err_tail or "no stderr (rc=0 but no new scenario folder)"
         save_manifest(study, manifest)
         if not ok:
             print(f"!! [{h.key}] {v.name} failed (rc={rc})", flush=True)
@@ -242,7 +314,7 @@ def validate_variants(h: Hypothesis, study: Path, *, validator=None) -> tuple:
             print(f"[{h.key}] {v.name}: no finished run, skipped in validation")
             continue
         try:
-            r = validator(Path(e["sim_dir"]))
+            r = validator(entry_sim_dir(study, e))
         except Exception as exc:                          # one bad run must not stop the study
             print(f"[{h.key}] {v.name}: validation failed - {exc}")
             continue
@@ -295,7 +367,7 @@ def balance_study(h: Hypothesis, study: Path, *, loader=None) -> dict:
             notes.append(f"{x.name}: no finished run, left out of the water-balance tables")
             continue
         try:
-            frame, frame_notes = load(Path(e["sim_dir"]), area)
+            frame, frame_notes = load(entry_sim_dir(study, e), area)
         except Exception as exc:                          # one bad run must not stop the study
             notes.append(f"{x.name}: outputs unreadable ({exc})")
             continue
@@ -380,7 +452,7 @@ def monthly_stats_by_variant(h: Hypothesis, study: Path) -> dict:
     import pandas as pd
     out = {}
     for name, e in load_manifest(study).items():
-        p = Path(e["sim_dir"]) / "monthly_stats.csv" if e.get("sim_dir") else None
+        p = entry_sim_dir(study, e) / "monthly_stats.csv" if e.get("sim_dir") else None
         if p is not None and p.exists():
             out[name] = pd.read_csv(p)
     return out

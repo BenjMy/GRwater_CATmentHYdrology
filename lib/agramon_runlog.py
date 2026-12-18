@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from agramon_log import get_logger
+from agramon_registry import safe as _registry_safe, start_run as _registry_start_run
 
 log = get_logger(__name__)
 
@@ -156,7 +157,8 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
                    forcing_mode: str = None,
                    etp_ts_column: str = None,
                    etp_ts_feature_id: int = None,
-                   ks_fire: str = None) -> int:
+                   ks_fire: str = None,
+                   lai_thresholds: list = None) -> int:
     """Register parameters in the shared CSV log and return the sim_index.
 
     outlet_flux / bottom_flux / spinup / ic_* are recorded too (not just
@@ -183,6 +185,10 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
     too. ``etp_ts_column`` / ``etp_ts_feature_id`` are only logged for
     "etp_ts" runs (None otherwise). Rows logged before these columns existed
     were all satellite-ETp runs, i.e. an empty/NaN forcing_mode means "etp".
+
+    ``lai_thresholds`` (LAI -> vegetation class boundaries) is logged as
+    "0.25,0.35,0.45,0.55". Rows logged before this column existed used the
+    legacy [1, 1.5, 2, 2.5] (agramon_config.LEGACY_LAI_THRESHOLDS).
     """
     params = {
         "start_year":   start_year,
@@ -215,11 +221,15 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
         # post-fire Ks setup (agramon_ks.ks_key); rows logged before this column
         # existed were all static-Ks runs, i.e. an empty value means "off"
         "ks_fire":           ks_fire,
+        "lai_thresholds":    (",".join(f"{float(v):g}" for v in lai_thresholds)
+                              if lai_thresholds is not None else None),
     }
     if uCATHY is not None:
         sim_index = uCATHY.log_simulation(log_path, params)
     else:
         sim_index = _fallback_log_simulation(log_path, params)
+    # registry columns (status=running, param_hash, created_at, git_commit); never stops a run
+    _registry_safe(_registry_start_run, log_path, sim_index, params)
     log.info(f"  sim_index = {sim_index}  (withLAI={with_lai})")
     return sim_index
 

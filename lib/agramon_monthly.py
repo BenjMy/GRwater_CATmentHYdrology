@@ -234,13 +234,13 @@ def report_month_stats(dt, month_stats, solver_status, md_log, stats_records, ou
 
 
 
-def prepare_month_vegetation(simu, lai_2d, dt):
+def prepare_month_vegetation(simu, lai_2d, dt, lai_thresholds=None):
     """
     Steps 12.1-12.2: LAI -> consecutive vegetation map (+ remap dict), smooth
     it, save the LAI/veg preview figure and push the map to ``simu``.
     Returns ``(veg_map, remap, veg_valid, veg_map_semantic, inv_remap)``.
     """
-    veg_map_remapped, remap = lai_to_veg_map(simu, lai_2d)
+    veg_map_remapped, remap = lai_to_veg_map(simu, lai_2d, lai_thresholds)
     # 12.2  Smooth salt-and-pepper artefacts
     veg_map = smooth_veg_map(veg_map_remapped)
 

@@ -80,13 +80,53 @@ def test_config():
 
 def test_lai_to_veg_map():
     simu = types.SimpleNamespace(hapin={"N": 6, "M": 1})
-    lai = np.array([[0.0, 1.0, 1.01, 1.5, 2.0, 2.6]])
+    assert C.LAI_THRESHOLDS == C.LAI_THRESHOLDS_DEFAULT == [0.25, 0.35, 0.45, 0.55]
+    lai = np.array([[0.0, 0.25, 0.26, 0.35, 0.45, 0.6]])
     veg, remap = lai_to_veg_map(simu, lai)
-    # thresholds are upper-inclusive: LAI == 1.0 stays in class 1
+    # thresholds are upper-inclusive: LAI == 0.25 stays in class 1
     assert veg.tolist() == [[1, 1, 2, 2, 3, 5]], veg
     assert remap == {c: c for c in range(1, 6)}, "remap must be the fixed identity"
     veg2, _ = lai_to_veg_map(simu, np.full((1, 6), 3.0))
     assert (veg2 == 5).all(), "all-dense field -> class 5, soil table size unchanged"
+    # explicit thresholds (CLI --lai-thresholds) win over the default
+    veg3, _ = lai_to_veg_map(simu, np.array([[0.0, 1.0, 1.01, 1.5, 2.0, 2.6]]),
+                             C.LEGACY_LAI_THRESHOLDS)
+    assert veg3.tolist() == [[1, 1, 2, 2, 3, 5]], veg3
+    for bad in ([0.1, 0.2, 0.3], [0.3, 0.2, 0.4, 0.5]):
+        try:
+            lai_to_veg_map(simu, lai, bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"thresholds {bad} must be rejected")
+    assert C.lai_thresholds_key([0.25, 0.35, 0.45, 0.55]) == "0.25,0.35,0.45,0.55"
+    import agramon_registry as REG
+    import hypotheses_common as HC
+    assert REG.LEGACY_LAI_KEY == HC.LEGACY_LAI_KEY == C.lai_thresholds_key(C.LEGACY_LAI_THRESHOLDS)
+
+
+def test_lai_classes_used_at_agramon():
+    """Regression (todo_ben: 'wrong monthly LAI in veg_map_2016_monthly'): with the old
+    [1, 1.5, 2, 2.5] thresholds every Agramon cell was class 1 in every month, so LAI never
+    changed ZROOT/Feddes. Synthetic check always; real lai_monthly.nc when it is present."""
+    simu = types.SimpleNamespace(hapin={"N": 50, "M": 1})
+    lai = np.linspace(0.1, 0.7, 50)[None, :]            # observed Agramon 5-95 % range
+    assert len(np.unique(lai_to_veg_map(simu, lai)[0])) == 5
+    assert np.unique(lai_to_veg_map(simu, lai, C.LEGACY_LAI_THRESHOLDS)[0]).tolist() == [1]
+    nc = LIB.parent / "data" / "biophysical" / "agramon" / "input" / "lai_monthly.nc"
+    try:
+        import xarray as xr
+        da = xr.open_dataset(nc)["LAI"]
+    except Exception:                                   # no xarray / file: synthetic check only
+        return
+    for year, n_min in ((2016, 3), (2023, 2)):          # pre-fire and post-fire
+        vals = da.sel(time=str(year)).values
+        vals = vals[np.isfinite(vals)][None, :]
+        s = types.SimpleNamespace(hapin={"N": vals.shape[1], "M": 1})
+        assert len(np.unique(lai_to_veg_map(s, vals)[0])) >= n_min, year
+    pre = da.sel(time="2016").median().item()
+    post = da.sel(time="2023").median().item()
+    assert pre > post, "burned catchment: post-fire median LAI must be lower"
 
 
 def _et_month(eta):
@@ -206,7 +246,8 @@ def test_scenario_runner():
                    "SCF": 1.0, "watershed_nb": 3, "withLAI": 1, "outlet_flux": 0.0, "bottom_flux": 0.0,
                    "spinup": "off", "ic_mode": "pressure", "zroot_factors": "0.3,0.6,2,3,5",
                    "permx": 6e-4, "permy_ratio": 1.0, "permz_ratio": 1.0, "forcing_mode": "etp_ts",
-                   "etp_ts_column": "ET_0_wet", "etp_ts_feature_id": 2, "ks_fire": "off"}]).to_csv(log, index=False)
+                   "etp_ts_column": "ET_0_wet", "etp_ts_feature_id": 2, "ks_fire": "off",
+                   "lai_thresholds": "0.25,0.35,0.45,0.55"}]).to_csv(log, index=False)
     argv = ["--dem-plot", "3", "--pmin", "-50", "--ic", "pressure", "--permx", "6e-4", "--zroot-factors",
             "0.3", "0.6", "2.0", "3.0", "5.0", "--log-file", str(log), "--path2prj", str(prj)]
     cfg = SR.parse_args(argv)
@@ -220,9 +261,18 @@ def test_scenario_runner():
     assert SR.skip_status(SR.parse_args(argv + ["--force"]), run) is None
     for other in (["--scf", "0"], ["--permx", "1e-3"], ["--etp-ts-feature-id", "9"],
                   ["--permx-bottom", "1e-5", "--ks-layer-depth", "0.5"],
-                  ["--ks-fire-mode", "lai", "--ks-fire-ll", "1e-5", "--ks-fire-ul", "6e-4"]):
+                  ["--ks-fire-mode", "lai", "--ks-fire-ll", "1e-5", "--ks-fire-ul", "6e-4"],
+                  ["--lai-thresholds", "0.2", "0.3", "0.4", "0.5"]):
         c2 = SR.parse_args(argv + other)
         assert SR.skip_status(c2, SR.expand_runs(c2)[0]) is None, other
+    c3 = SR.parse_args(argv + ["--lai-thresholds", "0.25", "0.35", "0.45", "0.55"])
+    assert SR.skip_status(c3, SR.expand_runs(c3)[0]) == str(out), "explicit default thresholds match"
+    assert "--lai-thresholds" in SR.driver_command(c3, run)
+    # a row logged before the lai_thresholds column (legacy 1/1.5/2/2.5) is never reused
+    pd.read_csv(log).drop(columns="lai_thresholds").to_csv(log, index=False)
+    assert SR.skip_status(cfg, run) is None, "legacy-threshold run must be rerun"
+    c4 = SR.parse_args(argv + ["--lai-thresholds", "1", "1.5", "2", "2.5"])
+    assert SR.skip_status(c4, SR.expand_runs(c4)[0]) == str(out), "legacy thresholds asked explicitly"
 
 
 def test_clean_log():

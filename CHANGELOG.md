@@ -13,6 +13,34 @@ also get a DOI (§1 of the README).
 
 ## [Unreleased]
 
+### Fixed
+- LAI → vegetation-class thresholds: default `[1.0, 1.5, 2.0, 2.5]` → `[0.25, 0.35, 0.45, 0.55]`
+  (`agramon_config.LAI_THRESHOLDS`). Agramon Sentinel-2 LAI is ~0.1-0.7 m² m⁻², so with the old values
+  every cell was class 1 in every month and LAI never changed ZROOT / Feddes (the "wrong monthly LAI in
+  `veg_map_2016_monthly`" of `todo_ben.md`). Runs made before this fix are not reused by the
+  skip-if-done checks (run log, registry hash, hypothesis manifests): rerun them.
+
+### Added
+- `--lai-thresholds T1 T2 T3 T4` (driver, `scenario_runner.py`, `lai-thresholds` in `hypotheses.toml`) and
+  `lai_thresholds` in `data_paths.toml [vegetation]` (per site); logged in a new `lai_thresholds` run-log
+  column (empty = legacy thresholds) and in the hypothesis `manifest.json`.
+- Run registry on top of the CSV run log (`agramon_registry.py`): status, seconds, n_months,
+  relative `sim_dir`, `param_hash`, `git_commit`, `error_tail`; `backfill_registry.py` for old logs.
+- `run_catalog.py` (summary table of runs) and `plot_compare_runs.py` (comparison figures from the log).
+- Partial-run detection: runs that stopped early are never reused.
+- `manifest.json` of a hypothesis study keeps the stderr tail (`error_tail`) of failed variants.
+
+### Changed
+- `--study` of `run_catalog.py`, `plot_compare_runs.py`, `clean_log.py` and the new `post_process.py --study`
+  accepts the hypothesis name (`hyp4`, `hyp4_SW`) as well as a folder; resolved from the config by
+  `hypotheses_common.resolve_study`.
+- Hypothesis figures: variants of one group differ in shade, dash pattern and width (they were all one colour);
+  the legend of `response` / `annual` / `eta_vs_EB` is a single wrapped block under the plots; `balance` wraps
+  its y labels.
+- `manifest.json` stores `sim_dir` relative to the study `prj/` (absolute paths still read).
+- `scenario_runner.py` skip check ignores failed, running and partial runs.
+- `clean_log.py` and `post_process.py` read relative manifest paths and skip failed/running runs.
+
 ### Added
 - `lib/data_paths.toml`: every input path in one file (`AGRAMON_DATA_CONFIG` to use another site).
 - Two-layer Ks scenario (`--permx-bottom`, `--ks-layer-depth`).
