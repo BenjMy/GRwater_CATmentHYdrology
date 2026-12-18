@@ -37,7 +37,9 @@ file = "lai_monthly.nc"                     # monthly LAI
 [terrain]                                   # relative to the repo root unless absolute
 dem_tif         = "DTMplots/20250618_AGRAMON100m_micasense_dtm.tif"
 shapefile_dir   = "data/microcuencas_13"
-shapefile_names = ["microcuencas_13"]
+shapefile_names = ["microcuencas_13"]     # 13 burned micro-catchments (TRATAMIENT: Control = burned, untreated)
+control_shapefile_dir   = "data/control_catchments_nofire"   # unburned (no-fire) control catchments
+control_shapefile_names = ["Control_catchments"]
 
 [outputs]
 # CATHY project tree read by the post-processing (analysis_eta_vs_eb, hypothesis validation)

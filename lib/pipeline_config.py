@@ -80,7 +80,9 @@ _DEFAULTS = {
                    "file": "lai_monthly.nc"},
     "terrain": {"dem_tif": "DTMplots/20250618_AGRAMON100m_micasense_dtm.tif",
                 "shapefile_dir": "data/microcuencas_13",
-                "shapefile_names": ["microcuencas_13"]},
+                "shapefile_names": ["microcuencas_13"],
+                "control_shapefile_dir": "data/control_catchments_nofire",
+                "control_shapefile_names": ["Control_catchments"]},
     "outputs": {"wb_prj_root": ("BenCSIC/Training_Supervision/Supervision/"
                                 "Xela_Carracedo_Practicas_2026_data/SSHydro_withETp_withLAI")},
 }
@@ -133,6 +135,11 @@ ETP_CSV_PATH  = PathET / ETP_CSV_NAME
 DEM_TIF         = _resolve(DATA_CFG["terrain"]["dem_tif"], EO_PATH)
 SHAPEFILE_DIR   = _resolve(DATA_CFG["terrain"]["shapefile_dir"], EO_PATH)
 SHAPEFILE_NAMES = list(DATA_CFG["terrain"]["shapefile_names"])
+# Unburned (no-fire) control catchments, SHG river sub-basins (EPSG:25830, `Cod_Uni` id,
+# `Tratmnt` = 0). The micro-catchments above are ALL burned: their "Control" treatment means
+# burned but untreated. Not yet wired into the driver (needs a DEM and LAI covering them).
+CONTROL_SHAPEFILE_DIR   = _resolve(DATA_CFG["terrain"]["control_shapefile_dir"], EO_PATH)
+CONTROL_SHAPEFILE_NAMES = list(DATA_CFG["terrain"]["control_shapefile_names"])
 
 WB_PRJ_ROOT = _env_path("AGRAMON_WB_PRJ_ROOT",
                         _resolve(DATA_CFG["outputs"]["wb_prj_root"], ROOT)).expanduser()
