@@ -105,8 +105,9 @@ def load_hypotheses(path: Path = DEFAULT_CONFIG) -> dict[str, Hypothesis]:
     for key, spec in data.items():
         if key in skip:
             continue
+        # [<hyp>.validation] overrides the global [validation] for that hypothesis only
         out[key] = Hypothesis(key, str(spec.get("description", "")), _expand(key, spec, common),
-                              dict(val), general.get("driver", "run_cathy_lai.py"),
+                              {**val, **spec.get("validation", {})}, general.get("driver", "run_cathy_lai.py"),
                               Path(general["out_root"]).expanduser() if general.get("out_root") else None)
     return out
 
@@ -341,7 +342,8 @@ def balance_study(h: Hypothesis, study: Path, *, loader=None) -> dict:
     """
     Water-balance tables of every finished variant (hyp_tables.py), written in the study folder:
     water_balance_monthly.csv, annual_totals.csv, period_totals.csv (all / pre_fire / post_fire),
-    variant_summary.csv and, when [validation] control_sim_dir points to a control run,
+    variant_summary.csv and, when [validation] control_sim_dir points to a control run (or
+    ``control_variant`` names a variant of the study used as control),
     recovery_metrics.csv. A table with no data removes its stale file instead of leaving it behind.
 
     Returns {'monthly': {variant: frame}, 'tables': {annual, period, summary}, 'recovery': frame,
@@ -381,7 +383,15 @@ def balance_study(h: Hypothesis, study: Path, *, loader=None) -> dict:
     if not monthly:
         return out
     control_dir = str(v.get("control_sim_dir") or "").strip()
-    if control_dir:
+    control_variant = str(v.get("control_variant") or "").strip()
+    if control_variant:
+        # control = one variant of this study (e.g. hyp5 'nofire': same mesh, no-fire LAI);
+        # it is compared with the others, not with itself
+        if control_variant in monthly:
+            out["control"] = monthly[control_variant]
+        else:
+            notes.append(f"control: variant '{control_variant}' has no finished run, recovery skipped")
+    elif control_dir:
         try:
             control, control_notes = load(Path(control_dir).expanduser(), area)
             notes += [f"control: {m}" for m in control_notes]
@@ -391,7 +401,8 @@ def balance_study(h: Hypothesis, study: Path, *, loader=None) -> dict:
                 out["control"] = control
         except Exception as exc:
             notes.append(f"control: outputs unreadable ({exc})")
-    out["recovery"], recovery_notes = HT.recovery_by_variant(monthly, out["control"], fire, tol, sustain)
+    burned = {k: f for k, f in monthly.items() if k != control_variant}
+    out["recovery"], recovery_notes = HT.recovery_by_variant(burned, out["control"], fire, tol, sustain)
     notes += recovery_notes
     out["tables"] = HT.tables_by_variant(monthly, fire, groups)
     study.mkdir(parents=True, exist_ok=True)

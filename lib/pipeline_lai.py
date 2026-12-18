@@ -15,7 +15,8 @@ import xarray as xr
 from scipy.ndimage import binary_dilation, gaussian_filter, label as sp_label
 from scipy.stats import mode
 
-from pipeline_config import LAI_THRESHOLDS, N_VEG_CLASSES, check_lai_thresholds, ZROOT_FACTORS, scf_label_for
+from pipeline_config import (LAI_THRESHOLDS, N_VEG_CLASSES, ZROOT_FACTORS,  # noqa: F401
+                             check_lai_thresholds, lai_scenario_key, scf_label_for)
 from pipeline_log import get_logger
 
 log = get_logger(__name__)
@@ -306,3 +307,38 @@ def iter_monthly_lai(lai_ds: xr.Dataset):
             continue
         seen.add(key)
         yield dt, lai_ds["LAI"].sel(time=t).values
+
+
+# ── no-fire counterfactual LAI ──────────────────────────────────────────────
+LAI_SCENARIOS = ("observed", "nofire")
+
+
+def nofire_lai(lai_ds: xr.Dataset, fire_date: str, var: str = "LAI") -> xr.Dataset:
+    """
+    "Same hillslope, no fire" LAI: every month from ``fire_date`` on is replaced, pixel by pixel,
+    by the mean of the same calendar month over the pre-fire record (climatology of all months
+    before ``fire_date``). Months before the fire are unchanged, so a run with it differs from the
+    observed run only after the fire. The spatial pattern and seasonality of the pre-fire canopy
+    are kept; inter-annual variability after the fire is not (no LAI response to wet/dry years).
+    """
+    fire = pd.Timestamp(fire_date)
+    times = pd.to_datetime(lai_ds["time"].values)
+    pre = lai_ds[var].sel(time=times < fire)
+    if pre.sizes["time"] == 0:
+        raise ValueError(f"no LAI before the fire date {fire_date}: cannot build a no-fire series")
+    clim = pre.groupby("time.month").mean("time", skipna=True)
+    missing = sorted(set(range(1, 13)) - set(int(m) for m in clim["month"].values))
+    if missing:
+        raise ValueError(f"pre-fire LAI has no data for calendar month(s) {missing}")
+    post = times >= fire
+    out = lai_ds.copy(deep=True)
+    if post.any():
+        months = xr.DataArray(times[post].month, dims="time",
+                              coords={"time": lai_ds["time"].values[post]})
+        repl = clim.sel(month=months).drop_vars("month").transpose(*lai_ds[var].dims)
+        out[var].loc[{"time": lai_ds["time"].values[post]}] = repl.values
+    out[var].attrs = {**lai_ds[var].attrs,
+                      "lai_scenario": "nofire",
+                      "nofire_method": f"pre-fire monthly climatology (before {fire.date()}) "
+                                       "repeated from the fire date on"}
+    return out

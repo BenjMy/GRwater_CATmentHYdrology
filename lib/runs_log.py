@@ -158,7 +158,8 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
                    etp_ts_column: str = None,
                    etp_ts_feature_id: int = None,
                    ks_fire: str = None,
-                   lai_thresholds: list = None) -> int:
+                   lai_thresholds: list = None,
+                   lai_scenario: str = None) -> int:
     """Register parameters in the shared CSV log and return the sim_index.
 
     outlet_flux / bottom_flux / spinup / ic_* are recorded too (not just
@@ -189,6 +190,9 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
     ``lai_thresholds`` (LAI -> vegetation class boundaries) is logged as
     "0.25,0.35,0.45,0.55". Rows logged before this column existed used the
     legacy [1, 1.5, 2, 2.5] (pipeline_config.LEGACY_LAI_THRESHOLDS).
+
+    ``lai_scenario`` is "observed" or e.g. "nofire@2020-07-01" (pipeline_lai.lai_scenario_key);
+    rows logged before this column existed are observed-LAI runs.
     """
     params = {
         "start_year":   start_year,
@@ -223,6 +227,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
         "ks_fire":           ks_fire,
         "lai_thresholds":    (",".join(f"{float(v):g}" for v in lai_thresholds)
                               if lai_thresholds is not None else None),
+        "lai_scenario":      lai_scenario,
     }
     if uCATHY is not None:
         sim_index = uCATHY.log_simulation(log_path, params)

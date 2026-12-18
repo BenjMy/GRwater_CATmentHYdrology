@@ -129,7 +129,10 @@ from pipeline_forcing import (
     subset_atmbc_for_month,
 )
 from pipeline_lai import (
+    LAI_SCENARIOS,
     iter_monthly_lai,
+    lai_scenario_key,
+    nofire_lai,
     lai_to_veg_map,
     smooth_veg_map,
     update_soil_for_active_zones,
@@ -172,6 +175,16 @@ def _parse_args() -> argparse.Namespace:
                      help="Shared CSV log file")
 
     veg = p.add_argument_group("Root depth mapping")
+    veg.add_argument(
+        "--lai-scenario", choices=LAI_SCENARIOS, default="observed",
+        help="observed: the EO LAI as is (default). nofire: 'same hillslope, no fire' "
+             "counterfactual - from --lai-nofire-date on, each pixel's LAI is its pre-fire "
+             "mean for that calendar month (pipeline_lai.nofire_lai). Part of a run's identity."
+    )
+    veg.add_argument(
+        "--lai-nofire-date", default=FIRE_DATE_DEFAULT, metavar="YYYY-MM-DD",
+        help=f"Fire date used by --lai-scenario nofire (default {FIRE_DATE_DEFAULT})."
+    )
     veg.add_argument(
         "--lai-thresholds", type=float, nargs=4, default=list(LAI_THRESHOLDS),
         metavar=("T1", "T2", "T3", "T4"),
@@ -571,6 +584,10 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
     # ── 3. Forcing datasets + LAI ─────────────────────────────
     log.info("\n[2/9] Loading forcing datasets and LAI …")
     ds_LAI = load_monthly_lai(LAI_PATH)
+    if args.lai_scenario != "observed":
+        ds_LAI = nofire_lai(ds_LAI, args.lai_nofire_date)
+        log.info(f"  LAI scenario   : {lai_scenario_key(args.lai_scenario, args.lai_nofire_date)} "
+                 "(pre-fire monthly climatology from the fire date on)")
 
     if fm.use_etp:
         ds_rain = load_rain()
@@ -627,6 +644,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         etp_ts_feature_id=etp_ts_fid,
         ks_fire=ks_key(args),
         lai_thresholds=args.lai_thresholds,
+        lai_scenario=lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -639,7 +657,8 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         forcing_tag="_".join(t for t in (
             (f"forcing-etpts-{args.etp_ts_column.removeprefix('ET_0_')}"
              f"-fid{etp_ts_fid}" if fm.use_etp_ts else ""),
-            ks_tag(args)) if t),
+            ks_tag(args),
+            ("" if args.lai_scenario == "observed" else f"lai-{args.lai_scenario}")) if t),
     )
 
     # ── Markdown run log ───────────────────────────────────────
@@ -671,6 +690,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         "ZROOT factors (bare/sparse/moderate/dense/very_dense)":
             ",".join(f"{v:g}" for v in args.zroot_factors),
         "LAI class thresholds (m2 m-2)": lai_thresholds_key(args.lai_thresholds),
+        "LAI scenario": lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
         "PERMX / Ks override": (
             "pyCATHY default" if args.permx is None
             else f"PERMX={args.permx:.3e} m/s, PERMY ratio={args.permy_ratio}, "
