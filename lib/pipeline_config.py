@@ -180,6 +180,14 @@ LAI_THRESHOLDS = check_lai_thresholds(
     DATA_CFG.get("vegetation", {}).get("lai_thresholds", LAI_THRESHOLDS_DEFAULT))
 
 
+def lai_scenario_key(scenario: str, fire_date: str) -> str:
+    """Run-log text of the LAI scenario (--lai-scenario): 'observed' or 'nofire@2020-07-01'."""
+    if scenario == "observed":
+        return "observed"
+    import pandas as pd
+    return f"{scenario}@{pd.Timestamp(fire_date).date()}"
+
+
 def lai_thresholds_key(values) -> str:
     """Text of the thresholds as logged in the run CSV ("0.25,0.35,0.45,0.55")."""
     return ",".join(f"{float(v):g}" for v in values)

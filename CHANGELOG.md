@@ -13,6 +13,14 @@ also get a DOI (§1 of the README).
 
 ## [Unreleased]
 
+### Added
+- No-fire counterfactual LAI (`--lai-scenario nofire`, `--lai-nofire-date`; `pipeline_lai.nofire_lai`): from the
+  fire date on, each pixel's LAI is its pre-fire mean for that calendar month ("same hillslope, no fire"
+  control on the burned mesh). Logged as `lai_scenario` (empty = observed), part of the skip keys,
+  forwarded by `run_batch.py`, folder tag `lai-nofire`.
+- `hyp5_nofire` (burned vs no-fire) with `[hyp5_nofire.validation] control_variant = "nofire"`: recovery
+  metrics compare every other variant with that control. `[<hyp>.validation]` now overrides `[validation]` per hypothesis.
+
 ### Changed
 - `lib/` file names follow role prefixes (old names kept as shims: same module object on import,
   and `python old_name.py ...` still runs the new script):

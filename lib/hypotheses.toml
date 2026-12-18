@@ -108,3 +108,17 @@ variants = [
   { name = "SW_dry",        group = "SW", forcing = "etp_ts", etp-ts-column = "ET_0_dry" },
   { name = "satellite_etp", group = "satellite", forcing = "etp" },
 ]
+
+# ── hyp5: burned vs "same hillslope, no fire" ───────────────────────────────────
+# The control reuses the burned plot's mesh, soil, BCs and forcing; only the LAI changes: from the
+# fire date on, each pixel's LAI is its pre-fire mean for that calendar month (--lai-scenario nofire,
+# pipeline_lai.nofire_lai). Recovery metrics compare 'burned' with 'nofire' (control_variant).
+# Until the no-fire catchments (data/control_catchments_nofire) have a DEM + LAI, this is the control.
+[hyp5_nofire]
+description = "Burned (observed LAI) vs same hillslope without the fire (pre-fire LAI climatology)"
+variants = [
+  { name = "burned", group = "LAI", lai-scenario = "observed" },
+  { name = "nofire", group = "LAI", lai-scenario = "nofire" },
+]
+[hyp5_nofire.validation]
+control_variant = "nofire"

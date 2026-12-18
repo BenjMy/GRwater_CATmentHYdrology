@@ -105,6 +105,67 @@ def test_lai_to_veg_map():
     assert REG.LEGACY_LAI_KEY == HC.LEGACY_LAI_KEY == C.lai_thresholds_key(C.LEGACY_LAI_THRESHOLDS)
 
 
+def test_nofire_lai():
+    """--lai-scenario nofire: pre-fire months untouched, post-fire = pre-fire monthly climatology."""
+    import xarray as xr
+    from pipeline_lai import nofire_lai
+    t = pd.date_range("2018-01-01", "2021-12-01", freq="MS")
+    vals = np.where(np.asarray(t < "2020-07-01")[:, None, None], 0.4 + 0.1 * (np.asarray(t.month)[:, None, None] == 5), 0.1)
+    vals = np.broadcast_to(vals, (len(t), 2, 3)).copy()
+    vals[t.get_loc(pd.Timestamp("2019-05-01")), 0, 0] = 0.7         # one odd pre-fire May pixel
+    ds = xr.Dataset({"LAI": (("time", "y", "x"), vals)}, coords={"time": t, "y": [1.0, 0.0], "x": [0.0, 1.0, 2.0]})
+    nf = nofire_lai(ds, "2020-07-01")
+    pre = t < "2020-07-01"
+    assert np.array_equal(nf.LAI.values[pre], ds.LAI.values[pre]), "pre-fire months must not change"
+    may21 = nf.LAI.sel(time="2021-05-01").values
+    assert np.isclose(may21[0, 0], (0.5 + 0.7 + 0.5) / 3) and np.isclose(may21[1, 2], 0.5), may21
+    assert np.allclose(nf.LAI.sel(time="2021-08-01").values, 0.4)
+    assert nf.LAI.attrs["lai_scenario"] == "nofire" and np.allclose(ds.LAI.sel(time="2021-08-01"), 0.1)
+    try:
+        nofire_lai(ds, "2017-01-01")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("no pre-fire data must raise")
+    assert C.lai_scenario_key("observed", "2020-07-01") == "observed"
+    assert C.lai_scenario_key("nofire", "2020-07-01") == "nofire@2020-07-01"
+    import runs_registry as REG
+    base = {"PMIN": -50.0, "watershed_nb": 3}
+    assert REG.param_hash({**base, "lai_scenario": "observed"}) == REG.param_hash(base)
+    assert REG.param_hash({**base, "lai_scenario": "nofire@2020-07-01"}) != REG.param_hash(base)
+
+
+def test_hyp5_control_variant():
+    """hyp5_nofire: the 'nofire' variant is the control of the recovery metrics, not a compared run."""
+    import tempfile
+    import hyp_common as H
+    h = H.load_hypotheses()["hyp5_nofire"]
+    assert [v.name for v in h.variants] == ["burned", "nofire"] and h.validation["control_variant"] == "nofire"
+    assert "control_variant" not in H.load_hypotheses()["hyp4_SW"].validation, "override is per hypothesis"
+    cmd = H.variant_command(h, h.variants[1], Path("/tmp/s"))
+    assert cmd[cmd.index("--lai-scenario") + 1] == "nofire"
+    study = Path(tempfile.mkdtemp()) / "hyp5_nofire"
+    H.save_manifest(study, {n: {"status": "ok", "sim_dir": f"/fake/{n}", "group": "", "returncode": 0}
+                            for n in ("burned", "nofire")})
+    t = pd.date_range("2019-01-01", "2021-12-01", freq="MS")
+    def loader(sim_dir, area):
+        burned = str(sim_dir).endswith("burned")
+        post = (t >= "2020-07-01") & burned
+        eta = np.where(post, 15.0, 30.0)
+        f = pd.DataFrame({"precip_mm": 40.0, "eta_mm": eta, "recharge_mm": 1.0, "sw_mean": 0.3,
+                          "runoff_m3": 0.0, "runoff_mm": np.nan}, index=t)
+        f["residual_mm"] = f["precip_mm"] - f["eta_mm"] - f["recharge_mm"]
+        f["residual_runoff_mm"] = np.nan
+        f["eta_mm_day"] = f["eta_mm"] / t.days_in_month
+        f["recharge_mm_day"] = f["recharge_mm"] / t.days_in_month
+        return f, []
+    b = H.balance_study(h, study, loader=loader)
+    rec = b["recovery"]
+    assert b["control"] is not None and set(rec["variant"]) == {"burned"}, (rec, b["notes"])
+    eta = rec[rec["variable"] == "eta_mm_day"].iloc[0]
+    assert np.isnan(eta["recovery_months"]) and eta["deficit"] > 0
+
+
 def test_lai_classes_used_at_agramon():
     """Regression (todo_ben: 'wrong monthly LAI in veg_map_2016_monthly'): with the old
     [1, 1.5, 2, 2.5] thresholds every Agramon cell was class 1 in every month, so LAI never
@@ -271,6 +332,9 @@ def test_scenario_runner():
     # a row logged before the lai_thresholds column (legacy 1/1.5/2/2.5) is never reused
     pd.read_csv(log).drop(columns="lai_thresholds").to_csv(log, index=False)
     assert SR.skip_status(cfg, run) is None, "legacy-threshold run must be rerun"
+    c5 = SR.parse_args(argv + ["--lai-scenario", "nofire"])
+    assert SR.skip_status(c5, SR.expand_runs(c5)[0]) is None, "no-fire run is not the observed one"
+    assert "--lai-scenario" in SR.driver_command(c5, run)
     c4 = SR.parse_args(argv + ["--lai-thresholds", "1", "1.5", "2", "2.5"])
     assert SR.skip_status(c4, SR.expand_runs(c4)[0]) == str(out), "legacy thresholds asked explicitly"
 

@@ -41,6 +41,7 @@ KS_FIRE_FLAGS = ("ks-fire-mode", "ks-fire-preset", "ks-fire-date", "ks-fire-ll",
 
 # flag -> destination (dest names are the keys of BatchConfig.opts)
 SCALARS = {
+    "lai-scenario": "lai_scenario", "lai-nofire-date": "lai_nofire_date",
     "forcing": "forcing", "etp-ts-column": "etp_ts_column",
     "etp-ts-feature-id": "etp_ts_feature_id", "dem-smooth-sigma": "dem_smooth_sigma",
     "start-year": "start_year", "end-year": "end_year",
@@ -65,6 +66,7 @@ BOOLS = {"force": "force", "dry-run": "dry_run", "stop-on-error": "stop_on_error
          "post-plots": "post_plots", "no-plots": "no_plots", "debug": "debug"}
 
 DEFAULTS = {
+    "lai_scenario": "observed", "lai_nofire_date": "",
     "forcing": "etp_ts", "etp_ts_column": "ET_0_wet", "etp_ts_feature_id": "",
     "dem_smooth_sigma": "0.0", "start_year": "2016", "end_year": "2026",
     "outlet": "closed", "outlet_flux": "-1e-6", "bottom": "closed", "bottom_flux": "-1e-6",
@@ -154,6 +156,8 @@ def _num(name, val):
 
 def validate(cfg: BatchConfig) -> None:
     o, l = cfg.opts, cfg.lists
+    if o["lai_scenario"] not in ("observed", "nofire"):
+        raise SystemExit(f"ERROR: --lai-scenario must be observed|nofire (got '{o['lai_scenario']}')")
     if o["forcing"] not in ("era5", "etp", "etp_ts"):
         raise SystemExit(f"ERROR: --forcing must be era5|etp|etp_ts (got '{o['forcing']}')")
     if o["etp_ts_column"] not in ("ET_0_wet", "ET_0_dry"):
@@ -230,6 +234,10 @@ def driver_command(cfg: BatchConfig, run: Run) -> list[str]:
         c += ["--zroot-factors", *cfg.lists["zroot_factors"]]
     if cfg.lists["lai_thresholds"]:
         c += ["--lai-thresholds", *cfg.lists["lai_thresholds"]]
+    if o["lai_scenario"] != "observed":
+        c += ["--lai-scenario", o["lai_scenario"]]
+        if o["lai_nofire_date"]:
+            c += [f"--lai-nofire-date={o['lai_nofire_date']}"]
     if o["zroot"] != DEFAULTS["zroot"]:
         c += [f"--zroot={o['zroot']}"]
     if o["permx"]:
@@ -331,6 +339,13 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
     if "lai_thresholds" in df.columns:
         mask &= df["lai_thresholds"].fillna(legacy_lai).astype(str) == expected_lai
     elif expected_lai != legacy_lai:
+        mask &= False
+    from pipeline_ks import FIRE_DATE_DEFAULT
+    from pipeline_config import lai_scenario_key
+    expected_scen = lai_scenario_key(o["lai_scenario"], o["lai_nofire_date"] or FIRE_DATE_DEFAULT)
+    if "lai_scenario" in df.columns:          # rows without it are observed-LAI runs
+        mask &= df["lai_scenario"].fillna("observed").astype(str) == expected_scen
+    elif expected_scen != "observed":
         mask &= False
     expected_ks = _ks_key(cfg)
     if "ks_fire" in df.columns:

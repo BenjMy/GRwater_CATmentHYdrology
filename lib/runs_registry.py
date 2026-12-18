@@ -49,6 +49,7 @@ IDENTITY_COLS = (
     "zroot_factors", "permx", "permy_ratio", "permz_ratio",
     "PCANA", "PCREF", "PCWLT", "PZ", "OMGC", "feddes_crop",
     "forcing_mode", "etp_ts_column", "etp_ts_feature_id", "ks_fire", "lai_thresholds",
+    "lai_scenario",
 )
 REGISTRY_COLS = ("created_at", "finished_at", "status", "seconds", "sim_dir", "param_hash",
                  "n_months", "hypothesis", "variant", "git_commit", "error_tail")
@@ -73,13 +74,15 @@ def param_hash(params) -> str:
     """12-char hash of the identity parameters of a run (dict or Series with the CSV column names).
 
     Legacy rows are normalised the way the pipeline reads them: empty forcing_mode means "etp",
-    empty ks_fire means "off", empty lai_thresholds means the legacy "1,1.5,2,2.5", and etp_ts_*
+    empty ks_fire means "off", empty lai_thresholds means the legacy "1,1.5,2,2.5", empty lai_scenario
+    means "observed", and etp_ts_*
     only count for "etp_ts" runs.
     """
     p = {c: _norm(params.get(c)) for c in IDENTITY_COLS}
     p["forcing_mode"] = p["forcing_mode"] or "etp"
     p["ks_fire"] = p["ks_fire"] or "off"
     p["lai_thresholds"] = p["lai_thresholds"] or LEGACY_LAI_KEY
+    p["lai_scenario"] = p["lai_scenario"] or "observed"
     if p["forcing_mode"] != "etp_ts":
         p["etp_ts_column"] = p["etp_ts_feature_id"] = ""
     text = "|".join(f"{c}={p[c]}" for c in IDENTITY_COLS)
