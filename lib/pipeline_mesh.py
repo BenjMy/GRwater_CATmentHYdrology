@@ -1,7 +1,7 @@
 """
-agramon_mesh.py - DEM loading, mesh set-up and boundary conditions for the Agramon pipeline
+pipeline_mesh.py - DEM loading, mesh set-up and boundary conditions for the Agramon pipeline
 =========================================================================================
-Moved unchanged from Agramon_withLAI_withETp.py (REFACTORING.md 2.3); the main script
+Moved unchanged from run_cathy_lai.py (REFACTORING.md 2.3); the main script
 re-exports the names, so plot_run_results.py and the synthetic Ks study keep working.
 
 Planned (TO-DO.md 5.4): systematic soil / root properties in the mesh .vtk will be built on
@@ -18,8 +18,8 @@ import rioxarray as rxr  # noqa: F401  (activates .rio accessor)
 from scipy.ndimage import gaussian_filter
 from pyCATHY import cathy_tools
 
-from agramon_config import TARGET_CRS
-from agramon_log import get_logger
+from pipeline_config import TARGET_CRS
+from pipeline_log import get_logger
 
 log = get_logger(__name__)
 
@@ -203,7 +203,7 @@ def initialise_project(path2prj: str, start_year: int, end_year: int,
                        zroot: float, pmin: float, scenario_dirname: str,
                        backend: str = "scf_lai"):
     """Create and return the CATHY project object inside a sim-specific folder."""
-    from agramon_backend import get_backend
+    from pipeline_backend import get_backend
     sim_dir = Path(path2prj) / scenario_dirname
     sim_dir.mkdir(parents=True, exist_ok=True)
     simu = get_backend(backend).create_simu(sim_dir)

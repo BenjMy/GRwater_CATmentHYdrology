@@ -40,8 +40,8 @@ import xarray as xr
 
 import sys as _sys
 from pathlib import Path as _P
-_sys.path.insert(0, str(_P(__file__).resolve().parents[1]))   # lib/ (agramon_config)
-from agramon_config import EO_ET_PATH, etp_path as _ETP_PATH, TARGET_CRS, NATIVE_CRS, CODES, SHAPEFILE_DIR, SHAPEFILE_NAMES  # paths: lib/data_paths.toml
+_sys.path.insert(0, str(_P(__file__).resolve().parents[1]))   # lib/ (pipeline_config)
+from pipeline_config import EO_ET_PATH, etp_path as _ETP_PATH, TARGET_CRS, NATIVE_CRS, CODES, SHAPEFILE_DIR, SHAPEFILE_NAMES  # paths: lib/data_paths.toml
 
 MODULE_PATH = Path(os.environ.get("AGRAMON_MODULE_PATH") or (CODES / "GRwater_geophy")).expanduser().resolve()
 if str(MODULE_PATH) not in sys.path:

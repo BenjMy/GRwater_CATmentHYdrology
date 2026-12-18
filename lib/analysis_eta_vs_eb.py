@@ -108,8 +108,8 @@ import xarray as xr
 # Paths & constants
 # =============================================================================
 
-# All input paths come from agramon_config (lib/data_paths.toml, AGRAMON_* env overrides).
-from agramon_config import (CODES, EO_ET_PATH, ETP_CSV_PATH, LAI_FILE, WB_PRJ_ROOT,   # noqa: E402
+# All input paths come from pipeline_config (lib/data_paths.toml, AGRAMON_* env overrides).
+from pipeline_config import (CODES, EO_ET_PATH, ETP_CSV_PATH, LAI_FILE, WB_PRJ_ROOT,   # noqa: E402
                             SHAPEFILE_DIR, SHAPEFILE_NAMES)
 
 # Root of CATHY project - simulation artefacts live under <WB_PRJ_ROOT>/outputs/scenario_*/
@@ -212,11 +212,11 @@ def _find_scenario_dir(base_dir: Path, sim_index: int) -> Path:
     """
     Locate the folder for *sim_index* under *base_dir*.
 
-    Simulation runs (Agramon_withLAI_withETp.py) name scenario folders
+    Simulation runs (run_cathy_lai.py) name scenario folders
     ``scenario_<sim_index>`` (older runs, before this tagging existed) or
     ``scenario_<sim_index>_<tag>``, where <tag> describes the dem-plot /
     outlet / bottom / spin-up combination used for that run — see
-    build_scenario_dirname() in Agramon_withLAI_withETp.py. Matching is
+    build_scenario_dirname() in run_cathy_lai.py. Matching is
     anchored on sim_index as a whole underscore-delimited segment so e.g.
     sim_index=2 never matches a folder belonging to sim_index=20.
 

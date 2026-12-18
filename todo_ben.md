@@ -16,7 +16,7 @@ The idea is is to make it more generic to welcome new data that are not agramon 
   ideally run_all_hypotheses.py must contains a dry-run call so I can visualise quickly the runs 
   ideally run_all_hypotheses.py must also call the plotters too 
   
-  each files hyp* must contains the validation steps versus EB data (.netcdf). See for instance analysis_ET_compare.py
+  each files hyp* must contains the validation steps versus EB data (.netcdf). See for instance analysis_eta_vs_eb.py
   
   update the readme accordindly 
   
@@ -25,4 +25,5 @@ The idea is is to make it more generic to welcome new data that are not agramon 
 - [ ] remove batch_run_20261116_144740_plot3_pmin-50--1e35_outlet-both_bottom-both_spinup-off_ic-both.log writting
 - [ ] remove to_run_paper.md (deprecated)
 
-- [ ] improve lib filenames nomenclature for readability.
+- [x] improve lib filenames nomenclature for readability.
+  → role prefixes run_ / pipeline_ / runs_ / hyp_ / plot_ / analysis_; old names kept as shims (2026-12-18, see CHANGELOG)

@@ -8,7 +8,7 @@ variable of the same condition when the EO file provides one. Variants: hypothes
 
 Every run of the hypothesis lives in ONE folder, <out_root>/hyp4_SW/ (prj/, simulation_log.csv,
 manifest.json, metrics.csv, figures/). Validation vs the EO energy-balance ETa (NetCDF) is part of
-the hypothesis: see analysis_ET_compare.validate_against_eb and hypotheses_common.validate_variants.
+the hypothesis: see analysis_eta_vs_eb.validate_against_eb and hyp_common.validate_variants.
 
     python hyp4_SW.py --dry-run                 # list the runs + variant matrix figure, run nothing
     python hyp4_SW.py                           # run, validate vs EO-EB, plot
@@ -18,7 +18,7 @@ the hypothesis: see analysis_ET_compare.validate_against_eb and hypotheses_commo
 """
 import sys
 
-from hypotheses_common import hypothesis_main, hypothesis_run
+from hyp_common import hypothesis_main, hypothesis_run
 
 HYPOTHESIS = "hyp4_SW"
 

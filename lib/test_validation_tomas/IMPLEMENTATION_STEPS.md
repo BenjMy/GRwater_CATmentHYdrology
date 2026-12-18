@@ -4,7 +4,7 @@ Legend: ✅ written (not executed) · 🔲 to do / to verify by running · ❓ n
 
 ## A. Analysis of the inputs
 - ✅ Read `run_real_case_pycathy.py`, `run_scenarios_pycathy.py` (structure to clone: runner + scenario driver + comparison)
-- ✅ Read `Agramon_withLAI_withETp.py` (monthly LAI loop, veg map, soil update, restart with `update_ic(INDP=1)`, ETa floor)
+- ✅ Read `run_cathy_lai.py` (monthly LAI loop, veg map, soil update, restart with `update_ic(INDP=1)`, ETa floor)
 - ✅ Read `uCATHY.py` / `uET.py` (functions to reuse, see README §3)
 - ✅ `synthetic_ksfire_LAI.py` and `synthetic_ksfire_LAI_1.py` are identical (`diff` empty); the Ks-fire part is not used here
 - ✅ Inspect observations: `GWL_LANZHOT.xlsx` is a `;` CSV; EC ETa ends 2019-12-31; piezometers 2020-2024 (no overlap)

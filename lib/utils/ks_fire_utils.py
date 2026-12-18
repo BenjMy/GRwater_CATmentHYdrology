@@ -5,7 +5,7 @@ GRwater project — Agramon study site
 
 Small, dependency-light module implementing the literature equations for
 how fire-affected surface-soil Ks recovers with time and/or vegetation
-regrowth, so ``Agramon_withLAI_withETp.py`` can drive its ``PERMX`` override
+regrowth, so ``run_cathy_lai.py`` can drive its ``PERMX`` override
 from a physically-grounded, published relationship instead of a single
 static ``--permx`` value.
 
@@ -64,7 +64,7 @@ Typical use from the main pipeline
 
 See ``add_ks_fire_args`` / ``ks_fire_config_from_args`` for wiring this up
 as a CLI-configurable feature (matches the ``--permx``-group style already
-used in ``Agramon_withLAI_withETp.py``).
+used in ``run_cathy_lai.py``).
 """
 
 from __future__ import annotations
@@ -354,7 +354,7 @@ def add_ks_fire_args(parser: argparse.ArgumentParser) -> None:
     """
     Add a ``--ks-fire-*`` argument group to an existing argparse parser,
     mirroring the style of the ``--permx`` group in
-    ``Agramon_withLAI_withETp.py``. Call this from ``_parse_args()`` and
+    ``run_cathy_lai.py``. Call this from ``_parse_args()`` and
     then build a ``KsFireConfig`` from the result with
     ``ks_fire_config_from_args``.
     """

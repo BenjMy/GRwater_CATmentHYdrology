@@ -1,9 +1,9 @@
 """
-agramon_lai.py — LAI → vegetation class → soil/root-depth helpers
+pipeline_lai.py — LAI → vegetation class → soil/root-depth helpers
 =================================================================
 GRwater project — Agramon study site
 
-Moved verbatim out of Agramon_withLAI_withETp.py (REFACTORING.md, step 2.1).
+Moved verbatim out of run_cathy_lai.py (REFACTORING.md, step 2.1).
 """
 
 import argparse
@@ -15,8 +15,8 @@ import xarray as xr
 from scipy.ndimage import binary_dilation, gaussian_filter, label as sp_label
 from scipy.stats import mode
 
-from agramon_config import LAI_THRESHOLDS, N_VEG_CLASSES, check_lai_thresholds, ZROOT_FACTORS, scf_label_for
-from agramon_log import get_logger
+from pipeline_config import LAI_THRESHOLDS, N_VEG_CLASSES, check_lai_thresholds, ZROOT_FACTORS, scf_label_for
+from pipeline_log import get_logger
 
 log = get_logger(__name__)
 
@@ -28,7 +28,7 @@ def lai_to_veg_map(simu, lai_2d: np.ndarray,
     *consecutive* classes starting at 1, as required by pyCATHY.
 
     Semantic classes, thresholds t1..t4 = ``thresholds`` (default
-    ``agramon_config.LAI_THRESHOLDS`` = 0.25 / 0.35 / 0.45 / 0.55, matched to
+    ``pipeline_config.LAI_THRESHOLDS`` = 0.25 / 0.35 / 0.45 / 0.55, matched to
     the observed Agramon LAI range ~0.1 - 0.7 m2 m-2); upper-inclusive:
     ---------------------------------------------------------------------------
     1 : LAI <= t1            (very low / bare; burnt, post-fire)
@@ -99,7 +99,7 @@ def smooth_veg_map(
 
 def _apply_two_layer_ks(simu, df_spp, ks_top, ks_bottom, top_depth, permy_ratio, permz_ratio):
     """df_spp with PERMX/Y/Z set per CATHY layer (ks_top above top_depth, ks_bottom below)."""
-    from agramon_ks import layer_permx_profile, layers_from_simu
+    from pipeline_ks import layer_permx_profile, layers_from_simu
     zratio, base = layers_from_simu(simu)
     nstr = len(zratio)
     profile = layer_permx_profile(zratio, base, top_depth, ks_top, ks_bottom)

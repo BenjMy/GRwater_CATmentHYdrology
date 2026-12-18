@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-backfill_registry.py - add the registry columns to runs logged before they existed
+runs_backfill.py - add the registry columns to runs logged before they existed
 ==================================================================================
 For every row of a CSV run log that lacks them, fills (never overwrites)
 
@@ -12,11 +12,11 @@ For every row of a CSV run log that lacks them, fills (never overwrites)
 
 Not filled on purpose: seconds / created_at / finished_at (nothing reliable to read them from:
 file times change with a git checkout) and anything taken from manifest.json, whose sim_dir
-indexes can disagree with the CSV after clean_log.py reused sim_index values.
+indexes can disagree with the CSV after runs_clean_log.py reused sim_index values.
 
-    python backfill_registry.py --dry-run --study <out_root>/hyp1_layers_Ks
-    python backfill_registry.py --study <out_root>/hyp1_layers_Ks
-    python backfill_registry.py --log-file my.csv --path2prj ../prj
+    python runs_backfill.py --dry-run --study <out_root>/hyp1_layers_Ks
+    python runs_backfill.py --study <out_root>/hyp1_layers_Ks
+    python runs_backfill.py --log-file my.csv --path2prj ../prj
 
 A timestamped backup of the CSV is written first (``--no-backup`` to skip). Rows that already have
 a value keep it, so the script can be run again safely.
@@ -31,7 +31,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from agramon_registry import (REGISTRY_COLS, _write_atomic, count_months, load_registry,
+from runs_registry import (REGISTRY_COLS, _write_atomic, count_months, load_registry,
                               outputs_ok, param_hash, resolve_sim_dir)
 
 

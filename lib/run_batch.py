@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scenario_runner.py - Python batch runner for Agramon_withLAI_withETp.py
+run_batch.py - Python batch runner for run_cathy_lai.py
 =======================================================================
 Replaces ``run_scenarii_withETp_withLAI_ALL.sh`` (kept as a 3-line wrapper around this file).
 Same flags, same run order, same skip-if-done rule; the options can now also come from a TOML
@@ -10,10 +10,10 @@ Crosses dem-plot x PMIN x outlet BC x bottom BC x spin-up x initial condition (o
 per combination), forwards the remaining options to every call, and skips a combination whose
 parameters are already in the CSV run log AND whose scenario folder holds et/psi/sw_output.nc.
 
-    python scenario_runner.py --dem-plot 2 --pmin -5 -10 -20 --outlet free --bottom closed \\
+    python run_batch.py --dem-plot 2 --pmin -5 -10 -20 --outlet free --bottom closed \\
         --spinup on --spinup-cycles 3
-    python scenario_runner.py --dem-plot 3 --pmin -50 -1e35 --ic both --permx 6e-4 --dry-run
-    python scenario_runner.py --help
+    python run_batch.py --dem-plot 3 --pmin -50 -1e35 --ic both --permx 6e-4 --dry-run
+    python run_batch.py --help
 
 Values are given as separate tokens (``--pmin -1e35``); ``--pmin=-1e35`` also works. They reach
 the driver in the ``--flag=value`` form, so negative values in scientific notation are not
@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DRIVER = "Agramon_withLAI_withETp.py"
+DRIVER = "run_cathy_lai.py"
 
 NUM = re.compile(r"^-?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?$")
 KS_FIRE_FLAGS = ("ks-fire-mode", "ks-fire-preset", "ks-fire-date", "ks-fire-ll", "ks-fire-ul",
@@ -259,9 +259,9 @@ def driver_command(cfg: BatchConfig, run: Run) -> list[str]:
 
 # ── skip-if-done ─────────────────────────────────────────────────────────────
 def _ks_key(cfg: BatchConfig) -> str:
-    """agramon_ks.ks_key of the batch's Ks options (post-fire modes + two-layer Ks)."""
+    """pipeline_ks.ks_key of the batch's Ks options (post-fire modes + two-layer Ks)."""
     import argparse
-    import agramon_ks as AK
+    import pipeline_ks as AK
     p = argparse.ArgumentParser()
     AK.KsFire.add_ks_fire_args(p)
     p.set_defaults(ks_fire_date=AK.FIRE_DATE_DEFAULT)
@@ -325,7 +325,7 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
         mask &= close(df["SCF"], float(o["scf"]) if o["scf"] else 1.0)
     # LAI class thresholds: rows without the column used the legacy 1/1.5/2/2.5 boundaries
     # (every Agramon cell in class 1), so they never match the current default
-    from agramon_config import LAI_THRESHOLDS, LEGACY_LAI_THRESHOLDS, lai_thresholds_key
+    from pipeline_config import LAI_THRESHOLDS, LEGACY_LAI_THRESHOLDS, lai_thresholds_key
     expected_lai = lai_thresholds_key(cfg.lists["lai_thresholds"] or LAI_THRESHOLDS)
     legacy_lai = lai_thresholds_key(LEGACY_LAI_THRESHOLDS)
     if "lai_thresholds" in df.columns:
@@ -368,7 +368,7 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
         hits = hits[~hits["status"].isin(["failed", "running"])]
         if hits.empty:
             return "MISSING (matching runs failed or are still running)"
-    from agramon_registry import outputs_ok, partial_rows, resolve_sim_dir
+    from runs_registry import outputs_ok, partial_rows, resolve_sim_dir
     hits = hits[~partial_rows(df).reindex(hits.index, fill_value=False)]   # stopped early
     if hits.empty:
         return "MISSING (matching runs are partial)"
@@ -418,7 +418,7 @@ def main(argv=None) -> int:
         print("=" * 60 + f"\n  {run.label} ...  {time.strftime('%c')}\n" + "=" * 60, flush=True)
         try:
             done = skip_status(cfg, run)
-        except ImportError as exc:           # pandas / agramon_ks missing: run everything
+        except ImportError as exc:           # pandas / pipeline_ks missing: run everything
             print(f"  (skip check unavailable: {exc})")
             done = None
         if done:

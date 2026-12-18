@@ -1,5 +1,5 @@
 """
-agramon_log.py — logging for the Agramon pipeline (REFACTORING.md 2.10)
+pipeline_log.py — logging for the Agramon pipeline (REFACTORING.md 2.10)
 ======================================================================
 Console output is unchanged by default: records go to stdout with a bare
 ``%(message)s`` format, so what used to be ``print`` looks identical. What
@@ -8,7 +8,7 @@ is new: levels (warnings/errors are real ``WARNING``/``ERROR`` records),
 
 Usage in a module::
 
-    from agramon_log import get_logger
+    from pipeline_log import get_logger
     log = get_logger(__name__)
     log.info("  something happened")
 

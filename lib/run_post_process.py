@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-post_process.py - post-process Agramon scenarios (replaces plot_scenarii_withETp_withLAI.sh)
+run_post_process.py - post-process Agramon scenarios (replaces plot_scenarii_withETp_withLAI.sh)
 ===========================================================================================
-For each sim_index: plot_run_results.py (maps, hydro, monthly) then analysis_ET_compare.py
+For each sim_index: plot_run_results.py (maps, hydro, monthly) then analysis_eta_vs_eb.py
 (ETa vs EO-EB / CSV, validation panel). Also called at the end of a run with
-``Agramon_withLAI_withETp.py --post-plots``.
+``run_cathy_lai.py --post-plots``.
 
-    python post_process.py                                  # every sim_index in the log CSV
-    python post_process.py --scenario 7 8 --forcing etp_ts --dem-res 5
-    python post_process.py --scenario 7 --et-csv <ETA_CSV> --monthly-ts
-    python post_process.py --list                           # only print the sim_index values
-    python post_process.py --study hyp4 --scenario 0 1      # a hypothesis study, found via the config
+    python run_post_process.py                                  # every sim_index in the log CSV
+    python run_post_process.py --scenario 7 8 --forcing etp_ts --dem-res 5
+    python run_post_process.py --scenario 7 --et-csv <ETA_CSV> --monthly-ts
+    python run_post_process.py --list                           # only print the sim_index values
+    python run_post_process.py --study hyp4 --scenario 0 1      # a hypothesis study, found via the config
 
 Exit code 0 if every step succeeded, 1 otherwise.
 """
@@ -50,7 +50,7 @@ def build_commands(idx: int, log_csv, path2prj, dem_res=5, monthly_ts=False,
            "--log-file", str(log_csv), "--path2prj", str(path2prj), "--dem-res", str(dem_res)]
     if monthly_ts:
         res.append("--monthly-ts")
-    cmp_ = [sys.executable, str(HERE / "analysis_ET_compare.py"), "--scenario", str(idx),
+    cmp_ = [sys.executable, str(HERE / "analysis_eta_vs_eb.py"), "--scenario", str(idx),
             "--log-file", str(log_csv), "--path2prj", str(path2prj)]
     if et_csv:
         cmp_ += ["--et-csv", str(et_csv)]
@@ -92,7 +92,7 @@ def main(argv=None) -> int:
     p.add_argument("--list", action="store_true")
     a = p.parse_args(argv)
     if a.study:
-        from hypotheses_common import resolve_study
+        from hyp_common import resolve_study
         study = resolve_study(a.study)
         a.log_file, a.path2prj = str(study / "simulation_log.csv"), str(study / "prj")
     if a.et_csv and not Path(a.et_csv).is_file():

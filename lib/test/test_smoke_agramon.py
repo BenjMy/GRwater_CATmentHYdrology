@@ -8,7 +8,7 @@ artefact floor, scenario folder names, Ks conversions / recovery).
 
     python lib/test/test_smoke_agramon.py          # exits 0 and prints "smoke test OK"
 
-`geoutils` (needed only to import agramon_runlog) is stubbed when not installed.
+`geoutils` (needed only to import runs_log) is stubbed when not installed.
 """
 import argparse
 import sys
@@ -46,20 +46,20 @@ try:                                    # Agramon_utils pulls a long chain of op
 except Exception:                       # noqa: BLE001  (any import-time failure)
     sys.modules["utils.Agramon_utils"] = mock.MagicMock()
 
-import agramon_config as C                      # noqa: E402
-from agramon_checks import apply_eta_artefact_floor   # noqa: E402
-from agramon_lai import lai_to_veg_map          # noqa: E402
-from agramon_runlog import build_scenario_dirname      # noqa: E402
+import pipeline_config as C                      # noqa: E402
+from pipeline_checks import apply_eta_artefact_floor   # noqa: E402
+from pipeline_lai import lai_to_veg_map          # noqa: E402
+from runs_log import build_scenario_dirname      # noqa: E402
 import ks_fire_utils as K                       # noqa: E402
 import run_paper_scenarios as RP                # noqa: E402
-import scenario_runner as SR                    # noqa: E402
-import clean_log as CL                          # noqa: E402
-import agramon_ks as AK                         # noqa: E402
-import agramon_spinup as SP                     # noqa: E402
-import agramon_diagnostics as DG                # noqa: E402
-import agramon_mesh as MS                       # noqa: E402
-from agramon_forcing import subset_atmbc_for_month  # noqa: E402
-from agramon_config import feddes_params_from_args, zroot_factors_from_args  # noqa: E402
+import run_batch as SR                    # noqa: E402
+import runs_clean_log as CL                          # noqa: E402
+import pipeline_ks as AK                         # noqa: E402
+import pipeline_spinup as SP                     # noqa: E402
+import pipeline_diagnostics as DG                # noqa: E402
+import pipeline_mesh as MS                       # noqa: E402
+from pipeline_forcing import subset_atmbc_for_month  # noqa: E402
+from pipeline_config import feddes_params_from_args, zroot_factors_from_args  # noqa: E402
 from datetime import datetime                   # noqa: E402
 
 
@@ -100,8 +100,8 @@ def test_lai_to_veg_map():
         else:
             raise AssertionError(f"thresholds {bad} must be rejected")
     assert C.lai_thresholds_key([0.25, 0.35, 0.45, 0.55]) == "0.25,0.35,0.45,0.55"
-    import agramon_registry as REG
-    import hypotheses_common as HC
+    import runs_registry as REG
+    import hyp_common as HC
     assert REG.LEGACY_LAI_KEY == HC.LEGACY_LAI_KEY == C.lai_thresholds_key(C.LEGACY_LAI_THRESHOLDS)
 
 
@@ -501,7 +501,7 @@ def test_dem_empty_polygon_regression():
 def test_bc_and_forcing_containers():
     import types
     import numpy as np
-    import agramon_forcing as F
+    import pipeline_forcing as F
     a = types.SimpleNamespace(outlet_flux=-1e-6, outlet_side=None, bottom_flux=0.0,
                               ic_mode="wt", ic_wtposition=2.5, ic_pressure_head=-10.0)
     bc = C.BCConfig.from_args(a)
@@ -538,7 +538,7 @@ def test_bc_and_forcing_containers():
 
 def test_export_mesh_props(tmp_path=None):
     import os, tempfile, types, datetime as dtm
-    import Agramon_withLAI_withETp as A
+    import run_cathy_lai as A
     d = tempfile.mkdtemp(); old = os.getcwd(); os.chdir(d)
     try:
         vtk = os.path.join(d, "proj", "vtk"); os.makedirs(vtk)
@@ -558,7 +558,7 @@ def test_export_mesh_props(tmp_path=None):
 
 def test_run_pipeline_split():
     import inspect
-    import Agramon_withLAI_withETp as A
+    import run_cathy_lai as A
     params = list(inspect.signature(A.run_monthly_loop).parameters)
     assert params == ["args", "inp", "ms", "atm", "ks_cfg", "ds_LAI_raster",
                       "first_iteration", "spinup_done"], params
@@ -576,7 +576,7 @@ def test_monthly_loop_helpers():
     import inspect, tempfile, types
     import numpy as np, pandas as pd
     from pathlib import Path
-    import Agramon_withLAI_withETp as A
+    import run_cathy_lai as A
     assert list(inspect.signature(A.refresh_mesh_mapping).parameters) == [
         "simu", "fm", "ds_etp", "ds_rain", "raster_DEM_masked",
         "n_surf", "ds_mesh", "ETp_nodes", "rain_nodes"]
@@ -605,7 +605,7 @@ def test_monthly_loop_helpers():
 
 def test_config_env_paths():
     import importlib, os
-    import agramon_config as C
+    import pipeline_config as C
     keys = ("AGRAMON_ROOT", "AGRAMON_PATH_ET", "AGRAMON_LAI_PATH", "AGRAMON_CODES")
     saved = {k: os.environ.pop(k, None) for k in keys}
     try:
@@ -629,7 +629,7 @@ def test_config_env_paths():
 
 def test_run_one_month_split():
     import inspect
-    import Agramon_withLAI_withETp as A
+    import run_cathy_lai as A
     assert list(inspect.signature(A.run_one_month).parameters) == [
         "args", "inp", "ms", "atm", "st", "ks_cfg", "dt", "lai_2d",
         "spinup_done", "out_dir", "monthly_dir"]
@@ -646,7 +646,7 @@ def test_run_one_month_split():
 def test_agramon_cli_parses():
     """The CLI must build (guards against duplicate option strings, which only fail at parse time)."""
     import sys
-    import Agramon_withLAI_withETp as A
+    import run_cathy_lai as A
     old = sys.argv
     sys.argv = ["x", "--log-level", "DEBUG", "--log-to-file", "/tmp/x.log", "--log-file", "my.csv"]
     try:
@@ -659,7 +659,7 @@ def test_agramon_cli_parses():
 def test_post_process():
     import os, tempfile
     import pandas as pd
-    import post_process as PP
+    import run_post_process as PP
     d = tempfile.mkdtemp(); f = os.path.join(d, "log.csv")
     pd.DataFrame({"sim_index": [0, 1, 2, 3], "forcing_mode": [None, "etp_ts", "etp_ts", "etp"]}).to_csv(f, index=False)
     assert PP.list_logged_scenarios(f) == [0, 1, 2, 3]
@@ -672,7 +672,7 @@ def test_post_process():
     assert c["et_compare"][-3:] == ["--et-csv", "e.csv", "--no-csv"] and "7" in c["et_compare"]
     assert PP.main(["--list", "--scenario", "3", "4"]) == 0
     # the run script exposes the flag and RunInputs carries the registry index
-    import sys, Agramon_withLAI_withETp as A
+    import sys, run_cathy_lai as A
     old = sys.argv; sys.argv = ["x", "--post-plots", "--post-et-csv", "e.csv"]
     try:
         a = A._parse_args()
@@ -684,7 +684,7 @@ def test_post_process():
 
 def test_forcing_providers():
     import numpy as np, pandas as pd, xarray as xr
-    import agramon_forcing as F
+    import pipeline_forcing as F
     T, S = 5, 7
     t_etp = pd.date_range("2020-01-01", periods=T + 1)          # one extra day on the ETp side
     t_rain = pd.date_range("2020-01-02", periods=T + 1)         # offset: common axis = 5 days
@@ -724,7 +724,7 @@ def test_forcing_providers():
 
 def test_cathy_backend():
     import types
-    import agramon_backend as B
+    import pipeline_backend as B
     b = B.get_backend()
     assert isinstance(b, B.ScfLaiBackend) and b.name == "scf_lai" and B.BACKENDS == ("scf_lai",)
     seen = {}
@@ -736,7 +736,7 @@ def test_cathy_backend():
             B.get_backend(bad); raise AssertionError(bad)
         except exc:
             pass
-    import sys, Agramon_withLAI_withETp as A
+    import sys, run_cathy_lai as A
     old = sys.argv; sys.argv = ["x", "--cathy-backend", "scf_lai"]
     try:
         assert A._parse_args().cathy_backend == "scf_lai"
@@ -747,7 +747,7 @@ def test_cathy_backend():
 def test_agramon_monthly_readers():
     import types, datetime as dtm
     import pandas as pd
-    import agramon_monthly as MR
+    import pipeline_monthly as MR
     dt = dtm.datetime(2020, 7, 1)
 
     class Boom:
@@ -773,7 +773,7 @@ def test_agramon_monthly_psi_and_stats():
     import tempfile, types, datetime as dtm
     from pathlib import Path
     import pandas as pd
-    import agramon_monthly as MR
+    import pipeline_monthly as MR
     dt = dtm.datetime(2020, 7, 1)
 
     class Log:
@@ -802,7 +802,7 @@ def test_agramon_monthly_psi_and_stats():
 def test_agramon_monthly_prep_helpers():
     import os, tempfile, datetime as dtm
     import numpy as np
-    import agramon_monthly as MR
+    import pipeline_monthly as MR
     vt = np.array(["2020-06-30", "2020-07-01", "2020-07-02", "2020-08-01"], dtype="datetime64[D]")
     idx = MR.month_forcing_indices(vt, dtm.datetime(2020, 7, 1))
     assert list(idx) == [1, 2] and len(MR.month_forcing_indices(vt, dtm.datetime(2021, 1, 1))) == 0
@@ -817,7 +817,7 @@ def test_agramon_monthly_prep_helpers():
 def test_agramon_log():
     import contextlib, io, logging, tempfile
     from pathlib import Path
-    import agramon_log as L
+    import pipeline_log as L
     log = L.get_logger("agramon_test")
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
@@ -843,8 +843,8 @@ def test_agramon_log():
     L.setup_logging("INFO")
     # no bare print() left in the converted modules except the 3 multi-arg debug dumps
     import ast
-    for mod in ("agramon_forcing", "agramon_lai", "agramon_mesh", "agramon_monthly",
-                "agramon_runlog", "agramon_spinup"):
+    for mod in ("pipeline_forcing", "pipeline_lai", "pipeline_mesh", "pipeline_monthly",
+                "runs_log", "pipeline_spinup"):
         tree = ast.parse(open(Path(__file__).resolve().parents[1] / f"{mod}.py").read())
         assert not [n for n in ast.walk(tree) if isinstance(n, ast.Call)
                     and getattr(n.func, "id", "") == "print"], mod
@@ -853,7 +853,7 @@ def test_agramon_log():
 def test_recovery_metrics():
     import numpy as np
     import pandas as pd
-    import recovery_metrics as R
+    import analysis_recovery as R
     idx = pd.date_range("2020-01-31", periods=12, freq="ME")
     ctrl = pd.Series(1.0, index=idx)
     burn = pd.Series([1.0] * 6 + [0.4, 0.5, 0.7, 0.92, 0.95, 1.0], index=idx)   # fire 2020-07
@@ -940,7 +940,7 @@ def test_check_monthly_sanity():
     import datetime as dtm
     import numpy as np
     import pandas as pd
-    import agramon_checks as C
+    import pipeline_checks as C
     dt = dtm.datetime(2020, 7, 1)
     t = [0.0, 86400.0, 2 * 86400.0]; idx = np.array([0, 1, 2])
     n_surf = 2

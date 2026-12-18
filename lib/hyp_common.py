@@ -1,22 +1,22 @@
 """
-hypotheses_common.py - engine shared by hyp1_layers_Ks.py ... hyp4_SW.py
+hyp_common.py - engine shared by hyp1_layers_Ks.py ... hyp4_SW.py
 ========================================================================
-A *hypothesis* is a set of runs (variants) of Agramon_withLAI_withETp.py that differ in one
+A *hypothesis* is a set of runs (variants) of run_cathy_lai.py that differ in one
 aspect (layers/Ks, SCF/PMIN, initial condition, ETp forcing). It is described in
 ``hypotheses.toml`` and handled in four steps, all inside ONE study folder
 ``<out_root>/<hyp>/`` (prj/, simulation_log.csv, manifest.json, metrics.csv, figures/):
 
     plan      list the runs (``--dry-run`` also draws the variant matrix)
     run       one driver call per variant, skipped when its et_output.nc already exists
-    validate  WB ETa vs the EO energy-balance NetCDF (analysis_ET_compare.validate_against_eb)
+    validate  WB ETa vs the EO energy-balance NetCDF (analysis_eta_vs_eb.validate_against_eb)
     plot      hypothesis figures (plot_hypotheses.py)
 
 and, independent of the EO reference, ``balance_study``: annual / post-fire water-balance totals
 (ETa, recharge, runoff, closure), per-variant means and (when a control run is configured) the
-recovery metrics, all from hypothesis_tables.py, plus a ``study_report.md`` listing what failed or
+recovery metrics, all from hyp_tables.py, plus a ``study_report.md`` listing what failed or
 was skipped.
 
-Heavy imports (analysis_ET_compare: geopandas/rioxarray, matplotlib) are done lazily, so planning
+Heavy imports (analysis_eta_vs_eb: geopandas/rioxarray, matplotlib) are done lazily, so planning
 and ``--dry-run`` need only the standard library (+ matplotlib for the figure).
 """
 from __future__ import annotations
@@ -52,12 +52,12 @@ class Hypothesis:
     description: str
     variants: list
     validation: dict = field(default_factory=dict)
-    driver: str = "Agramon_withLAI_withETp.py"
+    driver: str = "run_cathy_lai.py"
     out_root: Path | None = None
 
 
 def _read_toml(path: Path) -> dict:
-    from agramon_config import _read_toml as read
+    from pipeline_config import _read_toml as read
     return read(path)
 
 
@@ -106,13 +106,13 @@ def load_hypotheses(path: Path = DEFAULT_CONFIG) -> dict[str, Hypothesis]:
         if key in skip:
             continue
         out[key] = Hypothesis(key, str(spec.get("description", "")), _expand(key, spec, common),
-                              dict(val), general.get("driver", "Agramon_withLAI_withETp.py"),
+                              dict(val), general.get("driver", "run_cathy_lai.py"),
                               Path(general["out_root"]).expanduser() if general.get("out_root") else None)
     return out
 
 
 def default_out_root() -> Path:
-    from agramon_config import WB_PRJ_ROOT
+    from pipeline_config import WB_PRJ_ROOT
     return Path(WB_PRJ_ROOT) / "hypotheses"
 
 
@@ -235,14 +235,14 @@ def _run_tee(cmd, cwd, env, keep: int = 15) -> tuple:
     return p.wait(), " | ".join(t for t in tail if t)[-500:]
 
 
-# LAI class thresholds of manifest entries written before the key existed (agramon_config)
+# LAI class thresholds of manifest entries written before the key existed (pipeline_config)
 LEGACY_LAI_KEY = "1,1.5,2,2.5"
 
 
 def _lai_key(v: "Variant") -> str:
     """LAI class thresholds a variant runs with ("0.25,0.35,0.45,0.55"): its own
-    ``lai-thresholds`` or the driver default (agramon_config.LAI_THRESHOLDS)."""
-    from agramon_config import LAI_THRESHOLDS, lai_thresholds_key
+    ``lai-thresholds`` or the driver default (pipeline_config.LAI_THRESHOLDS)."""
+    from pipeline_config import LAI_THRESHOLDS, lai_thresholds_key
     return lai_thresholds_key(v.args.get("lai-thresholds") or LAI_THRESHOLDS)
 
 
@@ -267,7 +267,7 @@ def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=()
         print(f"\n[{h.key}] {v.name}\n  " + " ".join(cmd), flush=True)
         before = _scenario_dirs(study / "prj")
         t0 = time.time()
-        # the driver stamps these in its registry row (agramon_registry.start_run)
+        # the driver stamps these in its registry row (runs_registry.start_run)
         env = {**os.environ, "AGRAMON_HYPOTHESIS": h.key, "AGRAMON_VARIANT": v.name}
         rc, err_tail = _run_tee(cmd, HERE, env)
         new = sorted(_scenario_dirs(study / "prj") - before, key=lambda p: p.stat().st_mtime)
@@ -292,13 +292,13 @@ def validate_variants(h: Hypothesis, study: Path, *, validator=None) -> tuple:
     """
     Score every finished variant against the EO energy-balance ETa.
     Returns (metrics DataFrame, {variant: monthly WB series}, {eo_var: monthly EO series}).
-    ``validator(sim_dir) -> dict`` defaults to analysis_ET_compare.validate_against_eb with
+    ``validator(sim_dir) -> dict`` defaults to analysis_eta_vs_eb.validate_against_eb with
     the shapefiles and EO file loaded once (they are slow to open).
     """
     import pandas as pd
     manifest = load_manifest(study)
     if validator is None:
-        import analysis_ET_compare as AE
+        import analysis_eta_vs_eb as AE
         gdf, ds_eo = AE.load_shapefiles(), AE.load_eo_et()
         full = bool(h.validation.get("full_figures", False))
         year = int(h.validation.get("selected_year", 2020))
@@ -339,7 +339,7 @@ def _opt_float(value):
 
 def balance_study(h: Hypothesis, study: Path, *, loader=None) -> dict:
     """
-    Water-balance tables of every finished variant (hypothesis_tables.py), written in the study folder:
+    Water-balance tables of every finished variant (hyp_tables.py), written in the study folder:
     water_balance_monthly.csv, annual_totals.csv, period_totals.csv (all / pre_fire / post_fire),
     variant_summary.csv and, when [validation] control_sim_dir points to a control run,
     recovery_metrics.csv. A table with no data removes its stale file instead of leaving it behind.
@@ -347,10 +347,10 @@ def balance_study(h: Hypothesis, study: Path, *, loader=None) -> dict:
     Returns {'monthly': {variant: frame}, 'tables': {annual, period, summary}, 'recovery': frame,
     'control': frame | None, 'notes': [what was skipped and why], 'written': [paths], 'fire_date',
     'tol', 'sustain'}. ``loader(sim_dir, area_m2) -> (frame, notes)`` defaults to
-    hypothesis_tables.load_monthly_balance (tests pass a fake). Never raises on a bad run.
+    hyp_tables.load_monthly_balance (tests pass a fake). Never raises on a bad run.
     """
     import pandas as pd
-    import hypothesis_tables as HT
+    import hyp_tables as HT
     v = h.validation
     fire = str(v.get("fire_date") or HT.default_fire_date())
     area = _opt_float(v.get("catchment_area_m2"))

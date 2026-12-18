@@ -1,5 +1,5 @@
 """
-agramon_config.py — Paths and constants for the Agramon pyCATHY pipeline
+pipeline_config.py — Paths and constants for the Agramon pyCATHY pipeline
 ========================================================================
 GRwater project — Agramon study site
 

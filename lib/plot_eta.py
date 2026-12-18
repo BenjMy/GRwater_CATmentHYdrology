@@ -422,7 +422,7 @@ def plot_lai_et_sw_psi_ratio_xr(
     ETp_xr, etp_var, etp_scale : potential-ET dataset mapped onto the same
                mesh nodes as *ET_xr_all* (e.g. via
                ``pyCATHY.meshtools.map_grid_to_mesh(ds_etp, ds_mesh, ...)``
-               in ``Agramon_withLAI_withETp.py``) -- needed so the ETa/ETp
+               in ``run_cathy_lai.py``) -- needed so the ETa/ETp
                ratio panel is computed node-by-node on a common time axis.
     sw_xr, psi_xr : same (time, node) Datasets as in ``plot_hydro_xr``.
     nodes_dict : dict from ``resolve_nodes()`` (mid_z-*m / outlet_z-*m).
@@ -779,7 +779,7 @@ LOCATION_COLORS = {
 def load_etp_forcing(out_dir: Path) -> xr.Dataset:
     """Load etp_output.nc (per-surface-node ETp forcing, dims datetime x node).
 
-    Written by the ETp-persistence patch in Agramon_withLAI_withETp.py,
+    Written by the ETp-persistence patch in run_cathy_lai.py,
     right after out_dir is created — a static (time, node) artefact, not
     accumulated through the monthly loop like psi/sw/et.
     """
@@ -788,7 +788,7 @@ def load_etp_forcing(out_dir: Path) -> xr.Dataset:
         raise FileNotFoundError(
             f"'etp_output.nc' not found in {out_dir}.\n"
             "  -> This artefact is written by the ETp-persistence patch in "
-            "Agramon_withLAI_withETp.py (right after out_dir is created). "
+            "run_cathy_lai.py (right after out_dir is created). "
             "Rerun this scenario with --forcing etp or etp_ts to generate it."
         )
     return xr.open_dataset(etp_nc)

@@ -1,5 +1,5 @@
 """
-agramon_backend.py - CATHY build/run abstraction (REFACTORING.md 3.2)
+pipeline_backend.py - CATHY build/run abstraction (REFACTORING.md 3.2)
 ======================================================================
 A ``CathyBackend`` knows how to create the pyCATHY project object and how to run
 one monthly processor call. Only the current behaviour is implemented
@@ -11,7 +11,7 @@ array, so it reproduces ATMBC=rain-ETp and does not remove the ETa artefact.
 """
 from __future__ import annotations
 
-from agramon_log import get_logger
+from pipeline_log import get_logger
 
 log = get_logger(__name__)
 

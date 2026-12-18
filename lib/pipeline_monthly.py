@@ -1,7 +1,7 @@
 """
-agramon_monthly.py — read one month of CATHY outputs (REFACTORING.md 2.2)
+pipeline_monthly.py — read one month of CATHY outputs (REFACTORING.md 2.2)
 =========================================================================
-Bodies moved verbatim from the monthly loop of ``Agramon_withLAI_withETp``
+Bodies moved verbatim from the monthly loop of ``run_cathy_lai``
 (steps 12.9-12.11a). Each function appends to the caller's record list,
 fills ``month_stats`` and returns the monthly frame used by the sanity
 checks (``None`` if the read failed). Errors are reported, never raised.
@@ -17,10 +17,10 @@ import numpy as np
 import pandas as pd
 from pyCATHY import cathy_utils
 
-from agramon_checks import add_datetime_col, apply_eta_artefact_floor
-from agramon_config import N_VEG_CLASSES, TARGET_CRS
-from agramon_lai import lai_to_veg_map, smooth_veg_map
-from agramon_log import get_logger
+from pipeline_checks import add_datetime_col, apply_eta_artefact_floor
+from pipeline_config import N_VEG_CLASSES, TARGET_CRS
+from pipeline_lai import lai_to_veg_map, smooth_veg_map
+from pipeline_log import get_logger
 
 log = get_logger(__name__)
 

@@ -1,8 +1,8 @@
 """
-agramon_outputs.py — persistence of the running combined output files.
+pipeline_outputs.py — persistence of the running combined output files.
 
 Moved verbatim from the nested ``save_combined_outputs`` closure of
-``run_pipeline`` in ``Agramon_withLAI_withETp.py``. The closure read ten
+``run_pipeline`` in ``run_cathy_lai.py``. The closure read ten
 names from the enclosing scope; they are now explicit arguments. Each of
 them was bound exactly once in ``run_pipeline`` (the lists/dicts are only
 mutated in place), so the behaviour is unchanged.
@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from agramon_config import TARGET_CRS
+from pipeline_config import TARGET_CRS
 
 
 def save_combined_outputs(

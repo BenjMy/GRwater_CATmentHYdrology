@@ -1,5 +1,5 @@
 """
-agramon_runlog.py — Run logging and scenario naming
+runs_log.py — Run logging and scenario naming
 ===================================================
 GRwater project — Agramon study site
 
@@ -7,7 +7,7 @@ GRwater project — Agramon study site
   * ``log_simulation`` — shared CSV log (assigns the sim_index).
   * ``build_scenario_dirname`` — self-describing scenario folder name.
 
-Moved verbatim out of Agramon_withLAI_withETp.py (REFACTORING.md, step 2.1).
+Moved verbatim out of run_cathy_lai.py (REFACTORING.md, step 2.1).
 """
 
 from datetime import datetime
@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from agramon_log import get_logger
-from agramon_registry import safe as _registry_safe, start_run as _registry_start_run
+from pipeline_log import get_logger
+from runs_registry import safe as _registry_safe, start_run as _registry_start_run
 
 log = get_logger(__name__)
 
@@ -188,7 +188,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
 
     ``lai_thresholds`` (LAI -> vegetation class boundaries) is logged as
     "0.25,0.35,0.45,0.55". Rows logged before this column existed used the
-    legacy [1, 1.5, 2, 2.5] (agramon_config.LEGACY_LAI_THRESHOLDS).
+    legacy [1, 1.5, 2, 2.5] (pipeline_config.LEGACY_LAI_THRESHOLDS).
     """
     params = {
         "start_year":   start_year,
@@ -218,7 +218,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
         "forcing_mode":      forcing_mode,
         "etp_ts_column":     etp_ts_column if forcing_mode == "etp_ts" else None,
         "etp_ts_feature_id": etp_ts_feature_id if forcing_mode == "etp_ts" else None,
-        # post-fire Ks setup (agramon_ks.ks_key); rows logged before this column
+        # post-fire Ks setup (pipeline_ks.ks_key); rows logged before this column
         # existed were all static-Ks runs, i.e. an empty value means "off"
         "ks_fire":           ks_fire,
         "lai_thresholds":    (",".join(f"{float(v):g}" for v in lai_thresholds)

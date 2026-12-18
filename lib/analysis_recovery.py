@@ -1,5 +1,5 @@
 """
-recovery_metrics.py — post-fire recovery metrics (TO-DO §4)
+analysis_recovery.py — post-fire recovery metrics (TO-DO §4)
 ===========================================================
 Pure pandas/numpy functions, no CATHY needed. Inputs are monthly series
 (``pd.Series`` indexed by month, e.g. mean LAI, ETa/ETp, soil moisture,

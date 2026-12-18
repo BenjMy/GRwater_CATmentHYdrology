@@ -1,5 +1,5 @@
 """
-agramon_checks.py — Post-processing patches and sanity checks (monthly loop)
+pipeline_checks.py — Post-processing patches and sanity checks (monthly loop)
 ============================================================================
 GRwater project — Agramon study site
 
@@ -9,7 +9,7 @@ GRwater project — Agramon study site
   * ``add_datetime_col`` — time_sec → datetime helper.
   * ``check_monthly_sanity`` — physical-bounds / water-balance flags.
 
-Moved verbatim out of Agramon_withLAI_withETp.py (REFACTORING.md, step 2.1).
+Moved verbatim out of run_cathy_lai.py (REFACTORING.md, step 2.1).
 Where the original file defined a function twice, the *second* definition
 (the one Python actually used) was kept.
 """
@@ -17,7 +17,7 @@ Where the original file defined a function twice, the *second* definition
 import numpy as np
 import pandas as pd
 
-from agramon_config import ETA_TOL, PSI_SANITY_MIN, SW_TOL, WB_RESIDUAL_FRAC
+from pipeline_config import ETA_TOL, PSI_SANITY_MIN, SW_TOL, WB_RESIDUAL_FRAC
 
 
 # ── ETa "net-forcing" artefact patch ────────────────────────────────────────

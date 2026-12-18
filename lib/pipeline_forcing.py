@@ -1,12 +1,12 @@
 """
-agramon_forcing.py — Input loaders for the Agramon pipeline
+pipeline_forcing.py — Input loaders for the Agramon pipeline
 ===========================================================
 GRwater project — Agramon study site
 
 Loaders for the atmospheric forcing (satellite ETp + rain rasters, the
 Agramon ET CSV time series, and the legacy ERA5 series) and for the
 monthly Earth-Observation LAI. Moved verbatim out of
-Agramon_withLAI_withETp.py (REFACTORING.md, step 2.1).
+run_cathy_lai.py (REFACTORING.md, step 2.1).
 
 NOTE: ``load_era5`` is legacy (kept for quick tests only) and is
 deprecated; see REFACTORING.md, step 3.3.
@@ -20,7 +20,7 @@ import pandas as pd
 import xarray as xr
 
 from utils import Agramon_utils as AgUtils
-from agramon_config import (
+from pipeline_config import (
     EO_PATH,
     ETP_TS_COLUMN_DEFAULT,
     ET_CSV_NAME,
@@ -311,7 +311,7 @@ def subset_atmbc_for_month(t_atmbc, net_flux: np.ndarray,
 # Typed forcing container (REFACTORING.md 2.9)
 # ─────────────────────────────────────────────────────────────
 from dataclasses import dataclass
-from agramon_log import get_logger
+from pipeline_log import get_logger
 
 log = get_logger(__name__)
 

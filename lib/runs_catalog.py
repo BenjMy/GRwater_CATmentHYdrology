@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
-run_catalog.py - summary of the runs in a CSV run log
+runs_catalog.py - summary of the runs in a CSV run log
 =====================================================
 One table with a row per run: registry columns (status, seconds, folder, hash), whether the
 outputs are on disk, duplicates (same parameters as an earlier run), which parameters actually
 differ between the selected runs, and optionally water-balance metrics read from each run's
-``monthly_stats.csv`` (hypothesis_tables). Use it to pick runs for plot_compare_runs.py.
+``monthly_stats.csv`` (hyp_tables). Use it to pick runs for plot_compare_runs.py.
 
-    python run_catalog.py --study <out_root>/hyp1_layers_Ks
-    python run_catalog.py --study <study> --metrics                    # + ETa, recharge, closure
-    python run_catalog.py --study <study> --where "permx == 0.0006"    # pandas query on log columns
-    python run_catalog.py --study <study> --unique --status ok --csv runs_summary.csv
-    python run_catalog.py --log-file my.csv --path2prj ../prj
+    python runs_catalog.py --study <out_root>/hyp1_layers_Ks
+    python runs_catalog.py --study <study> --metrics                    # + ETa, recharge, closure
+    python runs_catalog.py --study <study> --where "permx == 0.0006"    # pandas query on log columns
+    python runs_catalog.py --study <study> --unique --status ok --csv runs_summary.csv
+    python runs_catalog.py --log-file my.csv --path2prj ../prj
 
 In Python::
 
-    from run_catalog import load_runs, varying_params, run_labels
+    from runs_catalog import load_runs, varying_params, run_labels
     runs = load_runs(log, prj, where="PMIN == -50", unique=True, metrics=True)
 
 Works on old logs (no registry columns): status shows 'unknown', hashes are computed on the fly.
@@ -29,7 +29,7 @@ from typing import Optional
 
 import pandas as pd
 
-from agramon_registry import (IDENTITY_COLS, _norm, load_registry, outputs_ok, param_hash,
+from runs_registry import (IDENTITY_COLS, _norm, load_registry, outputs_ok, param_hash,
                               partial_rows, resolve_sim_dir)
 
 METRIC_COLS = ("annual_precip_mm", "annual_eta_mm", "annual_recharge_mm", "mean_sw", "closure_pct")
@@ -67,7 +67,7 @@ def load_runs(log, prj, *, where: Optional[str] = None, status: Optional[str] = 
 
 
 def _add_metrics(df: pd.DataFrame, fire_date=None) -> pd.DataFrame:
-    import hypothesis_tables as HT
+    import hyp_tables as HT
     fire = fire_date or HT.default_fire_date()
     rows = []
     for p in df["sim_path"]:
@@ -124,7 +124,7 @@ def main(argv=None) -> int:
     ap.add_argument("--csv", help="also write the table to this CSV")
     a = ap.parse_args(argv)
     if a.study:
-        from hypotheses_common import resolve_study
+        from hyp_common import resolve_study
         a.study = resolve_study(a.study)
     log, prj = (Path(a.study) / "simulation_log.csv", Path(a.study) / "prj") if a.study \
         else (Path(a.log_file), Path(a.path2prj))

@@ -1,5 +1,5 @@
 """
-agramon_ks.py - post-fire Ks (PERMX) per month for the Agramon pipeline
+pipeline_ks.py - post-fire Ks (PERMX) per month for the Agramon pipeline
 =======================================================================
 Thin layer between the main script and utils/ks_fire_utils.py (science and
 equations: TO-DO.md 5.3). Opt-in: with --ks-fire-mode off (default) every

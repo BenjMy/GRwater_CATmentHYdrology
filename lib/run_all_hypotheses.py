@@ -22,7 +22,7 @@ import importlib
 import sys
 from pathlib import Path
 
-from hypotheses_common import add_common_args, default_out_root, load_hypotheses, study_dir
+from hyp_common import add_common_args, default_out_root, load_hypotheses, study_dir
 
 HERE = Path(__file__).resolve().parent
 MODULES = ("hyp1_layers_Ks", "hyp2_LAI_SCF", "hyp3_ic", "hyp4_SW")   # one file per hypothesis

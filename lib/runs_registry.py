@@ -1,5 +1,5 @@
 """
-agramon_registry.py — one run registry on top of the CSV run log
+runs_registry.py — one run registry on top of the CSV run log
 ================================================================
 GRwater project — Agramon study site
 
@@ -19,7 +19,7 @@ the single registry. This module adds the columns that make runs reusable and co
 Old CSVs without these columns load fine (``load_registry`` adds them empty). Pure pandas/stdlib:
 no CATHY, no geopandas. Registry failures never stop a run (callers wrap them, see ``safe``).
 
-    start_run(log, idx, params)         after the row is logged (agramon_runlog.log_simulation)
+    start_run(log, idx, params)         after the row is logged (runs_log.log_simulation)
     finish_run(log, idx, status, ...)   at the end of the pipeline (ok / failed)
     find_run(log, params, path2prj)     sim_index of a finished run with the same parameters
     resolve_sim_dir(row, path2prj)      scenario folder of a row (relative, absolute or by index)
@@ -37,7 +37,7 @@ from typing import Optional
 import pandas as pd
 
 # LAI class thresholds of rows logged before the lai_thresholds column existed
-# (agramon_config.LEGACY_LAI_THRESHOLDS; kept literal so this module needs no config import)
+# (pipeline_config.LEGACY_LAI_THRESHOLDS; kept literal so this module needs no config import)
 LEGACY_LAI_KEY = "1,1.5,2,2.5"
 
 REQUIRED = ("et_output.nc", "psi_output.nc", "sw_output.nc")   # written only by a finished run
@@ -262,7 +262,7 @@ def safe(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except Exception as exc:   # noqa: BLE001
         try:
-            from agramon_log import get_logger
+            from pipeline_log import get_logger
             get_logger(__name__).warning(f"  registry: {fn.__name__} failed ({exc})")
         except Exception:
             print(f"  registry: {fn.__name__} failed ({exc})")

@@ -1,7 +1,7 @@
 # CATHY model looping over LAI — deforestation experiment
 
 pyCATHY wrapper (clone of `run_real_case_pycathy.py` / `run_scenarios_pycathy.py`, with the monthly LAI loop of
-`Agramon_withLAI_withETp.py`) built with `geoutils.uCATHY` and `geoutils.uET`.
+`run_cathy_lai.py`) built with `geoutils.uCATHY` and `geoutils.uET`.
 
 > **Status: written, NOT run.** Nothing here has been executed (as requested). Follow
 > [IMPLEMENTATION_STEPS.md](IMPLEMENTATION_STEPS.md) for the first smoke test and the list of things to verify.

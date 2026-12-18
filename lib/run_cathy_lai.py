@@ -1,5 +1,5 @@
 """
-Agramon_withLAI_withETp.py — Long-term subsurface hydrology with LAI + ETp forcing (CATHY)
+run_cathy_lai.py — Long-term subsurface hydrology with LAI + ETp forcing (CATHY)
 ==========================================================================================
 GRwater project — Agramon study site
 
@@ -9,34 +9,34 @@ forced from satellite (or CSV time-series) ETp and rain.
 
 Pipeline (see ``run_pipeline``)
 -------------------------------
-  1.  Resolve DEM, shapefiles, forcing and LAI inputs      (agramon_forcing)
-  2.  Log the simulation parameters (CSV + markdown)       (agramon_runlog)
+  1.  Resolve DEM, shapefiles, forcing and LAI inputs      (pipeline_forcing)
+  2.  Log the simulation parameters (CSV + markdown)       (runs_log)
   3.  Load and pre-process the DEM, build the mesh
   4.  Map ETp and rain onto mesh nodes; build full ATMBC arrays
   5.  Configure soil, ICs, BCs, and output settings
   6.  Optional spin-up (pre-2016 equilibration)
   7.  For each calendar month: update veg map from LAI -> run processor
-                                                           (agramon_lai)
-  8.  Monthly sanity checks / ETa artefact patch           (agramon_checks)
+                                                           (pipeline_lai)
+  8.  Monthly sanity checks / ETa artefact patch           (pipeline_checks)
   9.  Aggregate and save outputs (NetCDF)
 
-Related modules (same folder): agramon_config (paths + constants),
-agramon_forcing (input loaders), agramon_lai (LAI -> veg -> soil),
-agramon_checks (sanity checks, ETa patch), agramon_runlog (run logs,
+Related modules (same folder): pipeline_config (paths + constants),
+pipeline_forcing (input loaders), pipeline_lai (LAI -> veg -> soil),
+pipeline_checks (sanity checks, ETa patch), runs_log (run logs,
 scenario folder names), ks_fire_utils (post-fire Ks recovery, not yet
 wired in). See REFACTORING.md for the refactoring plan.
 
 Usage
 -----
-    python Agramon_withLAI_withETp.py
-    python Agramon_withLAI_withETp.py --start-year 2019 --end-year 2022
-    python Agramon_withLAI_withETp.py --zroot 0.5 --pmin -10
-    python Agramon_withLAI_withETp.py --dem-plot 4
-    python Agramon_withLAI_withETp.py --no-plots
-    python Agramon_withLAI_withETp.py --zroot-factors 0.1 0.3 1.0 1.5 2.5
-    python Agramon_withLAI_withETp.py --permx 1e-5 --permy-ratio 1.0 --permz-ratio 0.1
+    python run_cathy_lai.py
+    python run_cathy_lai.py --start-year 2019 --end-year 2022
+    python run_cathy_lai.py --zroot 0.5 --pmin -10
+    python run_cathy_lai.py --dem-plot 4
+    python run_cathy_lai.py --no-plots
+    python run_cathy_lai.py --zroot-factors 0.1 0.3 1.0 1.5 2.5
+    python run_cathy_lai.py --permx 1e-5 --permy-ratio 1.0 --permz-ratio 0.1
 
-Forcing switch (``--forcing``, default FORCING_MODE_DEFAULT in agramon_config)
+Forcing switch (``--forcing``, default FORCING_MODE_DEFAULT in pipeline_config)
 -----------------------------------------------------------------
       "etp"    : satellite ETp raster + satellite rain raster (default)
       "etp_ts" : ETp from the Agramon ET CSV time series (one value per day,
@@ -64,20 +64,20 @@ from pyCATHY import meshtools as mt
 
 from utils import Agramon_utils as AgUtils
 from utils import ks_fire_utils as KsFire
-from agramon_ks import (FIRE_DATE_DEFAULT, ks_banner_label, ks_config_from_args,
+from pipeline_ks import (FIRE_DATE_DEFAULT, ks_banner_label, ks_config_from_args,
                         ks_for_month, ks_key, ks_tag, validate_two_layer_args)
 from pyCATHY import cathy_tools, cathy_utils
 from pyCATHY.petro import Feddes_litterature  # literature-based Feddes lookup
 
-from agramon_monthly import (month_forcing_indices, plot_month_forcing,
+from pipeline_monthly import (month_forcing_indices, plot_month_forcing,
                              prepare_month_vegetation, read_et_month, read_hgraph_month, read_psi_month,
                              read_recharge_month, read_sw_month, report_month_stats)
-from agramon_checks import (
+from pipeline_checks import (
     add_datetime_col,
     apply_eta_artefact_floor,
     check_monthly_sanity,
 )
-from agramon_config import (
+from pipeline_config import (
     BCConfig,
     ETP_TS_COLUMN_DEFAULT,
     FORCING_LABELS,
@@ -105,7 +105,7 @@ from agramon_config import (
     lai_thresholds_key,
     check_lai_thresholds,
 )
-from agramon_mesh import (  # noqa: F401  (moved, REFACTORING 2.3)
+from pipeline_mesh import (  # noqa: F401  (moved, REFACTORING 2.3)
     configure_boundary_conditions,
     count_valid_dem_pixels,
     initialise_project,
@@ -113,10 +113,10 @@ from agramon_mesh import (  # noqa: F401  (moved, REFACTORING 2.3)
     setup_dem,
     smooth_dem,
 )
-from agramon_diagnostics import save_forcing_diagnostics  # noqa: F401  (moved, REFACTORING 2.6)
-from agramon_spinup import pick_default_spinup_year, run_spinup  # noqa: F401  (moved, 2.5)
-from agramon_backend import get_backend, BACKENDS
-from agramon_forcing import (
+from pipeline_diagnostics import save_forcing_diagnostics  # noqa: F401  (moved, REFACTORING 2.6)
+from pipeline_spinup import pick_default_spinup_year, run_spinup  # noqa: F401  (moved, 2.5)
+from pipeline_backend import get_backend, BACKENDS
+from pipeline_forcing import (
     EtpGridProvider,
     Era5Provider,
     Forcing,
@@ -128,16 +128,16 @@ from agramon_forcing import (
     load_spatial_etp,
     subset_atmbc_for_month,
 )
-from agramon_lai import (
+from pipeline_lai import (
     iter_monthly_lai,
     lai_to_veg_map,
     smooth_veg_map,
     update_soil_for_active_zones,
 )
-from agramon_outputs import save_combined_outputs
-from agramon_runlog import MarkdownLog, build_scenario_dirname, log_simulation
-from agramon_log import get_logger, setup_logging
-from agramon_registry import fail_last_started, finish_run, safe as registry_safe
+from pipeline_outputs import save_combined_outputs
+from runs_log import MarkdownLog, build_scenario_dirname, log_simulation
+from pipeline_log import get_logger, setup_logging
+from runs_registry import fail_last_started, finish_run, safe as registry_safe
 
 log = get_logger(__name__)
 
@@ -177,7 +177,7 @@ def _parse_args() -> argparse.Namespace:
         metavar=("T1", "T2", "T3", "T4"),
         help="LAI class boundaries (m2 m-2, upper-inclusive) between the 5 "
              "vegetation classes bare | sparse | moderate | dense | very dense. "
-             f"Default {' '.join(f'{v:g}' for v in LAI_THRESHOLDS)} (agramon_config / "
+             f"Default {' '.join(f'{v:g}' for v in LAI_THRESHOLDS)} (pipeline_config / "
              "data_paths.toml [vegetation] lai_thresholds). Part of a run's identity "
              "in the CSV log."
     )
@@ -398,10 +398,10 @@ def _parse_args() -> argparse.Namespace:
 
     out = p.add_argument_group("Output")
     out.add_argument("--post-plots", action="store_true",
-                     help="At the end of the run call post_process.py for this sim_index "
+                     help="At the end of the run call run_post_process.py for this sim_index "
                           "(maps, hydro, ETa comparison figures) so all plots come out of one call")
     out.add_argument("--post-et-csv", default=None, metavar="PATH",
-                     help="ETa CSV forwarded to post_process.py (--et-csv)")
+                     help="ETa CSV forwarded to run_post_process.py (--et-csv)")
     out.add_argument(
         "--path2prj",
         default=str(Path("../SSHydro_withETp_withLAI/").resolve()),
@@ -730,7 +730,7 @@ def setup_mesh_and_dem(args: argparse.Namespace, inp: RunInputs) -> MeshSetup:
 
     Moved verbatim out of ``run_pipeline``. It stays in this module because
     ``setup_dem`` / ``initialise_project`` / ``load_dem_from_tif`` live here
-    until step 2.3 (``agramon_mesh.py``).
+    until step 2.3 (``pipeline_mesh.py``).
     """
     show_plots       = inp.show_plots
     dem_tif_path     = inp.dem_tif_path
@@ -830,7 +830,7 @@ def setup_mesh_and_dem(args: argparse.Namespace, inp: RunInputs) -> MeshSetup:
 class AtmbcSetup:
     """
     Everything ``run_pipeline`` needs from ``build_atmbc``: the mesh dataset
-    and a validated :class:`agramon_forcing.Forcing` (shapes/units documented
+    and a validated :class:`pipeline_forcing.Forcing` (shapes/units documented
     there). The old flat attributes are kept as read-only properties.
     """
     ds_mesh: Any            # xarray.Dataset, mesh nodes (x, y, z) built from the DEM
@@ -1680,7 +1680,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
                   seconds=time.monotonic() - t0, sim_dir=reg_dir, path2prj=args.path2prj)
     if getattr(args, "post_plots", False):
         try:
-            from post_process import post_process_scenario
+            from run_post_process import post_process_scenario
             post_process_scenario(inp.sim_index, log_csv=Path(".").resolve() / args.log_file,
                                   path2prj=args.path2prj, dem_res=5,
                                   et_csv=getattr(args, "post_et_csv", None))

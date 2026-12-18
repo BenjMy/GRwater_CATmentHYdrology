@@ -84,12 +84,12 @@ import pandas as pd
 import xarray as xr
 import matplotlib.colors as mcolors
 import rioxarray as rxr  # noqa: F401  (activates .rio accessor)
-from Agramon_withLAI_withETp import load_dem_from_tif  # or move it to Agramon_utils
+from run_cathy_lai import load_dem_from_tif  # or move it to Agramon_utils
 
 # ── Path setup ────────────────────────────────────────────────────────────────
 
-# All input paths come from agramon_config (lib/data_paths.toml, AGRAMON_* env overrides).
-from agramon_config import (EO_PATH, LAI_PATH, PathET, etp_path, rain_path,
+# All input paths come from pipeline_config (lib/data_paths.toml, AGRAMON_* env overrides).
+from pipeline_config import (EO_PATH, LAI_PATH, PathET, etp_path, rain_path,
                             SHAPEFILE_DIR, SHAPEFILE_NAMES)
 
 MODULE_PATH = (Path(__file__).resolve().parent / "utils")
@@ -141,7 +141,7 @@ MONTH_NAMES = [
 def _load_forcing_nc(path: Path, label: str) -> xr.Dataset:
     """Open a satellite ETp/rain NetCDF, assign its native CRS (EPSG:32630),
     and reproject to TARGET_CRS (EPSG:25830). Mirrors ``_load_nc`` in
-    Agramon_withLAI_withETp.py.
+    run_cathy_lai.py.
     """
     ds = (
         xr.open_dataset(path, decode_times=True, mask_and_scale=True)
@@ -183,7 +183,7 @@ def _domain_mean_daily_series(
     it on this grid is what produced "satellite ETp/rain forcing not
     loaded" (it can't resolve ERA5-style coordinates/variable names on a
     plain x/y raster). A direct clip + spatial reduction sidesteps that and
-    also matches how the main run pipeline (Agramon_withLAI_withETp.py)
+    also matches how the main run pipeline (run_cathy_lai.py)
     already treats ETp/rain — as a mesh/domain aggregate, not a point pick.
     """
     if stat not in ("mean", "median"):
@@ -1025,7 +1025,7 @@ def _parse_args() -> argparse.Namespace:
         help=(
             "Full path to the GeoTIFF DEM used to build the mesh "
             "(must match --dem-tif used at generation time in "
-            "Agramon_withLAI_withETp.py; default: "
+            "run_cathy_lai.py; default: "
             "20250618_AGRAMON100m_micasense_dtm.tif in MODULE_PATH)."
         ),
     )
@@ -1033,7 +1033,7 @@ def _parse_args() -> argparse.Namespace:
         "--dem-res", type=float, default=5.0, metavar="M",
         help=(
             "DEM resample resolution in metres. MUST equal the "
-            "resample_resolution used by Agramon_withLAI_withETp.py when the "
+            "resample_resolution used by run_cathy_lai.py when the "
             "simulation was run (5 m), otherwise the DEM mask grid does not "
             "match veg_map_history (default: 5)."
         ),
@@ -1044,7 +1044,7 @@ def _parse_args() -> argparse.Namespace:
         help=(
             "Which ET variable to plot/aggregate throughout: 'ACT. ETRA' "
             "(raw solver output) or 'ACT. ETRA_patched' (artefact-floored, "
-            "see apply_eta_artefact_floor in Agramon_withLAI_withETp.py). "
+            "see apply_eta_artefact_floor in run_cathy_lai.py). "
             "Overrides the ET_VAR module constant for this run."
         ),
     )
@@ -1141,11 +1141,11 @@ def _find_scenario_dir(base_dir: Path, sim_index: int) -> Path:
     """
     Locate the folder for *sim_index* under *base_dir*.
 
-    Simulation runs (Agramon_withLAI_withETp.py) name scenario folders
+    Simulation runs (run_cathy_lai.py) name scenario folders
     ``scenario_<sim_index>`` (older runs, before this tagging existed) or
     ``scenario_<sim_index>_<tag>``, where <tag> describes the dem-plot /
     outlet / bottom / spin-up combination used for that run — see
-    build_scenario_dirname() in Agramon_withLAI_withETp.py. Matching is
+    build_scenario_dirname() in run_cathy_lai.py. Matching is
     anchored on sim_index as a whole underscore-delimited segment so e.g.
     sim_index=2 never matches a folder belonging to sim_index=20.
 
@@ -1289,7 +1289,7 @@ def load_artefacts(out_dir: Path, path2prj: Path | None = None, sim_index: int |
         print("  Recharge NC: recharge_output.nc not found -- Fig 10 will fall back to simu.")
 
     # Hydrograph CSV (preferred over live simu.show() for Fig 9 — the full
-    # multi-month backup written by Agramon_withLAI_withETp.py, instead of
+    # multi-month backup written by run_cathy_lai.py, instead of
     # whichever single month's run simu currently holds in memory).
     hgraph_csv = out_dir / "hgraph_output.csv"
     if hgraph_csv.exists():
@@ -1847,7 +1847,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
     if nodes_dict is not None:
         # Load satellite ETp + rain forcing for the rain/ETp panel in Fig 6
         # (replaces the ERA5 point time-series previously used here — see
-        # Agramon_withLAI_withETp.py, step 1: "Load satellite ETp + rain
+        # run_cathy_lai.py, step 1: "Load satellite ETp + rain
         # NetCDFs (EPSG:32630 → EPSG:25830)").
         pev_series:        pd.Series | None = None
         pev_series_median: pd.Series | None = None
@@ -1883,7 +1883,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
                   f"rain/ETp panel will be empty.\n    ({etp_exc})")
 
         # ETp mapped onto the CATHY mesh surface nodes (same convention as
-        # ET_xr_all / psi_xr / sw_xr — see Agramon_withLAI_withETp.py, step 8
+        # ET_xr_all / psi_xr / sw_xr — see run_cathy_lai.py, step 8
         # "Map ETp and rain to mesh surface nodes"). Only needed for Fig 7h
         # (ETa/ETp ratio at reference nodes); kept separate from the
         # pev_series/tp_series block above so a mapping failure there
@@ -2080,7 +2080,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
 
         # Georeferenced copy for Fig 7h — lai_history was built by
         # interpolating the satellite LAI onto this same DEM raster grid
-        # (Agramon_withLAI_withETp.py: ds_LAI_raster = ds_LAI.interp(x=dem.x,
+        # (run_cathy_lai.py: ds_LAI_raster = ds_LAI.interp(x=dem.x,
         # y=dem.y)), so lai_ds's plain 'row'/'col' dims line up 1:1 with
         # raster_DEM's 'y'/'x' coordinates. Fig 7h needs real x/y to look up
         # each reference node's nearest LAI pixel.

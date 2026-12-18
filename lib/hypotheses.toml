@@ -1,6 +1,6 @@
 # hypotheses.toml - one table per hypothesis, read by hyp1..hyp4 and run_all_hypotheses.py
 # =======================================================================================
-# Every key is a CLI option of Agramon_withLAI_withETp.py (without the leading "--"):
+# Every key is a CLI option of run_cathy_lai.py (without the leading "--"):
 #   scalar -> "--key value" | list -> "--key v1 v2 ..." | true -> "--key" | false -> omitted
 # Write numbers as strings so they reach the driver exactly as typed ("1e-4", "-1e35").
 #
@@ -21,15 +21,15 @@
 #   python hyp2_LAI_SCF.py --dry-run                # a single hypothesis, same options
 
 [general]
-out_root = ""                       # "" -> <WB_PRJ_ROOT>/hypotheses (agramon_config / data_paths.toml)
-driver   = "Agramon_withLAI_withETp.py"
+out_root = ""                       # "" -> <WB_PRJ_ROOT>/hypotheses (pipeline_config / data_paths.toml)
+driver   = "run_cathy_lai.py"
 
 [validation]
 # EO energy-balance ETa (EO_ET_PATH in data_paths.toml) is the reference of every hypothesis.
-full_figures = false                # true -> also write analysis_ET_compare Figs A-I per run
+full_figures = false                # true -> also write analysis_eta_vs_eb Figs A-I per run
 selected_year = 2020                # year of the spatial maps when full_figures = true
-# water-balance tables (hypothesis_tables.py): annual / pre- / post-fire totals, per-variant means
-fire_date = "2020-07-01"            # splits pre_fire / post_fire (pipeline default: agramon_ks.FIRE_DATE_DEFAULT)
+# water-balance tables (hyp_tables.py): annual / pre- / post-fire totals, per-variant means
+fire_date = "2020-07-01"            # splits pre_fire / post_fire (pipeline default: pipeline_ks.FIRE_DATE_DEFAULT)
 catchment_area_m2 = ""              # "" -> runoff stays in m3 (outlet volume); a number gives runoff in mm
 # recovery metrics need a run on the control catchment (not delineated yet, TO-DO §4): point this to its
 # scenario folder (monthly_stats.csv + hgraph_output.csv) and recovery_metrics.csv / figures appear
@@ -57,7 +57,7 @@ no-spinup = true
 # ── hyp1: vertical layering and Ks handling ─────────────────────────────────────
 # 1L = one Ks for the whole column; 2L = top layer (--permx) over a deeper, tighter layer
 # (--permx-bottom below --ks-layer-depth); "ksfire" = Ks of the top layer driven each month
-# by the observed LAI between a post-fire minimum and the recovered value (agramon_ks.py).
+# by the observed LAI between a post-fire minimum and the recovered value (pipeline_ks.py).
 [hyp1_layers_Ks]
 description = "1 vs 2 soil layers and static vs LAI-driven Ks"
 variants = [
@@ -75,7 +75,7 @@ variants = [
 # ── hyp2: LAI-driven root water uptake stress (SCF) and PMIN ────────────────────
 # scf = 1: Feddes approach; scf = 0: PMIN-threshold approach (sparse cover); pmin is the
 # surface pressure-head floor (m). Only the scf_lai CATHY build exists in the pipeline
-# (agramon_backend.BACKENDS), so a classic CATHY (no LAI/SCF) cannot be run here yet.
+# (pipeline_backend.BACKENDS), so a classic CATHY (no LAI/SCF) cannot be run here yet.
 [hyp2_LAI_SCF]
 description = "SCF 0/1 x PMIN -15/-150/-1e35"
 [hyp2_LAI_SCF.grid]

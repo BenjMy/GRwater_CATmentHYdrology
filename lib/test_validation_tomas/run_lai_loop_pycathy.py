@@ -1,7 +1,7 @@
 """
 CATHY model looping over LAI (deforestation experiment) - pyCATHY wrapper.
 
-One CATHY project = one scenario. The simulation is split in calendar months (like Agramon_withLAI_withETp.py):
+One CATHY project = one scenario. The simulation is split in calendar months (like run_cathy_lai.py):
 for every month the LAI field is turned into a vegetation-class map (+ root depth ZROOT per class), the atmbc
 (rain - ETp, per node, daily) of that month is written, CATHY is run restarting from the last pressure head of the
 previous month (update_ic INDP=1), and the compact outputs (ETa, water-table depth, Sw, psi) are harvested.

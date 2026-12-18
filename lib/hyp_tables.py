@@ -1,19 +1,19 @@
 """
-hypothesis_tables.py - water-balance and recovery tables of a hypothesis study
+hyp_tables.py - water-balance and recovery tables of a hypothesis study
 ===============================================================================
 Pure pandas/numpy (no CATHY, no geopandas): everything is read from the files a finished run
 already writes in its scenario folder, so a study can be summarised long after the runs.
 
 Inputs of one run (``sim_dir``)
     monthly_stats.csv    rain_in_mm, eta_out_mm, recharge_out_mm (mm/month), sw_mean
-                         (agramon_checks.check_monthly_sanity; flux-only, storage change NOT included)
+                         (pipeline_checks.check_monthly_sanity; flux-only, storage change NOT included)
     hgraph_output.csv    datetime, streamflow at the outlet (CATHY hgraph, assumed m3/s)
 
 Monthly frame (``load_monthly_balance``), indexed by month start, columns
     precip_mm, eta_mm, recharge_mm      monthly sums, mm
     runoff_m3                           outlet volume = mean streamflow x seconds in the month
     runoff_mm                           runoff_m3 / catchment area (NaN unless the area is given)
-    residual_mm                         precip - eta - recharge (what agramon_checks reports)
+    residual_mm                         precip - eta - recharge (what pipeline_checks reports)
     residual_runoff_mm                  residual_mm - runoff_mm (NaN without runoff_mm)
     eta_mm_day, recharge_mm_day         monthly sums / days in the month
     sw_mean                             mean saturation (-)
@@ -21,7 +21,7 @@ Monthly frame (``load_monthly_balance``), indexed by month start, columns
 Tables: ``annual_totals`` (one row per calendar year), ``period_totals`` (all / pre_fire /
 post_fire, totals and mm/year), ``variant_summary`` (one row per variant: means and post-fire
 mm/year, merged into summary_metrics.csv) and ``recovery_by_variant`` (burned/control ratio,
-recovery time, deficit; needs a control run, see recovery_metrics.py).
+recovery time, deficit; needs a control run, see analysis_recovery.py).
 
 Nothing here raises on missing or odd files: problems are returned as a list of ``notes`` so the
 study report can show what was skipped and why.
@@ -34,7 +34,7 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-import recovery_metrics as RM
+import analysis_recovery as RM
 
 FIRE_DATE_FALLBACK = "2020-07-01"
 SUM_COLS = ("precip_mm", "eta_mm", "recharge_mm", "runoff_mm", "residual_mm", "residual_runoff_mm")
@@ -42,9 +42,9 @@ RECOVERY_VARS = ("eta_mm_day", "recharge_mm_day", "sw_mean")
 
 
 def default_fire_date() -> str:
-    """Fire date of the pipeline (agramon_ks.FIRE_DATE_DEFAULT), with a local fallback."""
+    """Fire date of the pipeline (pipeline_ks.FIRE_DATE_DEFAULT), with a local fallback."""
     try:
-        from agramon_ks import FIRE_DATE_DEFAULT
+        from pipeline_ks import FIRE_DATE_DEFAULT
         return str(FIRE_DATE_DEFAULT)
     except Exception:
         return FIRE_DATE_FALLBACK
@@ -205,7 +205,7 @@ def recovery_by_variant(monthly_by_variant: dict, control: Optional[pd.DataFrame
                         tol: float = 0.1, sustain: int = 3, variables=RECOVERY_VARS) -> tuple:
     """
     burned/control recovery table of every variant -> ``(DataFrame, notes)``.
-    Columns: variant, variable, recovery_months, min_ratio, final_ratio, deficit (recovery_metrics).
+    Columns: variant, variable, recovery_months, min_ratio, final_ratio, deficit (analysis_recovery).
     Without a control frame (the control catchment is not delineated yet) the table is empty and the
     note says so; nothing else is skipped silently.
     """

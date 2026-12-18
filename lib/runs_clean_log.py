@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-clean_log.py - drop the rows of the CSV run log whose scenario folder no longer exists
+runs_clean_log.py - drop the rows of the CSV run log whose scenario folder no longer exists
 ======================================================================================
-Every run of Agramon_withLAI_withETp.py appends one row (``sim_index`` + its parameters) to the
+Every run of run_cathy_lai.py appends one row (``sim_index`` + its parameters) to the
 CSV log and writes ``<path2prj>/outputs/scenario_<sim_index>_<tag>/``. When a scenario folder is
 deleted by hand the row stays and later confuses ``--list-scenarios``, the skip-if-done check of
-scenario_runner.py and the summaries. This script finds those rows and removes them (a timestamped
+run_batch.py and the summaries. This script finds those rows and removes them (a timestamped
 backup of the CSV is written first).
 
-    python clean_log.py --dry-run                         # default log + project of the driver
-    python clean_log.py                                   # clean it
-    python clean_log.py --log-file my.csv --path2prj ../prj
-    python clean_log.py --study  <out_root>/hyp1_layers_Ks   # a hypothesis study folder
-    python clean_log.py --all-studies [<out_root>]        # every study folder of the out_root
-    python clean_log.py --incomplete                      # also drop runs that never finished
+    python runs_clean_log.py --dry-run                         # default log + project of the driver
+    python runs_clean_log.py                                   # clean it
+    python runs_clean_log.py --log-file my.csv --path2prj ../prj
+    python runs_clean_log.py --study  <out_root>/hyp1_layers_Ks   # a hypothesis study folder
+    python runs_clean_log.py --all-studies [<out_root>]        # every study folder of the out_root
+    python runs_clean_log.py --incomplete                      # also drop runs that never finished
                                                           # (no et/psi/sw_output.nc)
 
 A *study folder* (run_all_hypotheses.py) holds ``simulation_log.csv``, ``prj/`` and
@@ -175,7 +175,7 @@ def main(argv=None) -> int:
         if a.all_studies:
             root = Path(a.all_studies)
         else:
-            from hypotheses_common import default_out_root
+            from hyp_common import default_out_root
             root = default_out_root()
         targets = [study_paths(d) for d in sorted(root.iterdir())
                    if d.is_dir() and (d / "simulation_log.csv").exists()]
@@ -183,7 +183,7 @@ def main(argv=None) -> int:
             print(f"No study folder with a simulation_log.csv under {root}")
             return 1
     elif a.study:
-        from hypotheses_common import resolve_study
+        from hyp_common import resolve_study
         targets = [study_paths(resolve_study(a.study))]
     else:
         targets = [(_abs(a.log_file), _abs(a.path2prj), None)]

@@ -1,7 +1,7 @@
 """
-agramon_diagnostics.py - forcing diagnostics figures for the Agramon pipeline
+pipeline_diagnostics.py - forcing diagnostics figures for the Agramon pipeline
 ============================================================================
-Moved unchanged from Agramon_withLAI_withETp.py (REFACTORING.md 2.6); the main script
+Moved unchanged from run_cathy_lai.py (REFACTORING.md 2.6); the main script
 re-exports the name, so existing imports keep working.
 """
 from __future__ import annotations

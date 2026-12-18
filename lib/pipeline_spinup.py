@@ -1,7 +1,7 @@
 """
-agramon_spinup.py - spin-up (pre-2016 equilibration) for the Agramon pipeline
+pipeline_spinup.py - spin-up (pre-2016 equilibration) for the Agramon pipeline
 ============================================================================
-Moved unchanged from Agramon_withLAI_withETp.py (REFACTORING.md 2.5); the main script
+Moved unchanged from run_cathy_lai.py (REFACTORING.md 2.5); the main script
 re-exports the names, so existing imports keep working.
 """
 from __future__ import annotations
@@ -14,20 +14,20 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from agramon_config import N_VEG_CLASSES, feddes_params_from_args, zroot_factors_from_args
-from agramon_forcing import subset_atmbc_for_month
-from agramon_lai import (
+from pipeline_config import N_VEG_CLASSES, feddes_params_from_args, zroot_factors_from_args
+from pipeline_forcing import subset_atmbc_for_month
+from pipeline_lai import (
     iter_monthly_lai,
     lai_to_veg_map,
     smooth_veg_map,
     update_soil_for_active_zones,
 )
-from agramon_log import get_logger
+from pipeline_log import get_logger
 
 log = get_logger(__name__)
 
-if TYPE_CHECKING:            # type hint only; agramon_runlog needs the private geoutils
-    from agramon_runlog import MarkdownLog
+if TYPE_CHECKING:            # type hint only; runs_log needs the private geoutils
+    from runs_log import MarkdownLog
 
 
 def pick_default_spinup_year(valid_times: np.ndarray) -> int:

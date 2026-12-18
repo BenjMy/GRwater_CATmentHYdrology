@@ -16,10 +16,10 @@ import matplotlib.pyplot as plt
 import xarray as xr
 
 
-# Vegetation classes: follow the pipeline (agramon_config.N_VEG_CLASSES = 5, thresholds
+# Vegetation classes: follow the pipeline (pipeline_config.N_VEG_CLASSES = 5, thresholds
 # LAI_THRESHOLDS). The colormap used to have 3 colours with vmin/vmax hard-coded to 0.5-3.5,
 # so classes 4 and 5 were clipped to the "dense" colour and the legend mislabelled the rest.
-from agramon_config import N_VEG_CLASSES
+from pipeline_config import N_VEG_CLASSES
 
 VEG_LABELS = ("Very low", "Low", "Moderate", "High", "Very high")[:N_VEG_CLASSES]
 VEG_COLORS = ["#d4b483", "#bfd27a", "#78c679", "#238b45", "#00441b"][:N_VEG_CLASSES]
@@ -45,7 +45,7 @@ FIRE_DATE = pd.Timestamp("2020-07-01")
 # The upstream pipeline writes two candidate ET variables into ET_xr_all /
 # ET_xr_mean: the raw solver output ("ACT. ETRA") and the artefact-floored
 # version ("ACT. ETRA_patched", see apply_eta_artefact_floor in
-# Agramon_withLAI_withETp.py). Which one is "the" ET series is a per-run
+# run_cathy_lai.py). Which one is "the" ET series is a per-run
 # choice made upstream (see ET_VAR / WB_ET_VAR in the calling scripts) — this
 # module must not hardcode either name; it only falls back to this default
 # when a caller doesn't pass et_var explicitly.
