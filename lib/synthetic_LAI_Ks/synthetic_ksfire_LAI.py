@@ -685,6 +685,73 @@ def load_forcing_series(start_year, end_year, etp_path, rain_path):
     return etp, rain
 
 
+def spinup_permx(cfg, args, fire_date, lai_driver_unburned) -> float:
+    """Top-layer PERMX held during spin-up: the soil BEFORE the fire.
+    off -> --permx; time -> ks_ul (pre-fire); lai -> Ks of the unburned LAI driver
+    (ratio 1 / raw unburned mean); burn_severity -> its static (burned) Ks, since
+    that mode applies the reduction to the whole run."""
+    pre_fire = pd.Timestamp(fire_date) - pd.DateOffset(years=1)
+    k = KsFire.compute_permx_for_month(cfg, pre_fire.to_pydatetime(),
+                                       lai_value=lai_driver_unburned)
+    return k if k is not None else args.permx
+
+
+def run_spinup_cycles(simu, args, t_atmbc, net_flux, valid_times, year, state,
+                      solver=None) -> list[dict]:
+    """Equilibrate psi before the real run, as the Agramon pipeline does
+    (pipeline_spinup.run_spinup): cycle the 12 months of `year` (default 2017, the
+    first complete forcing year) args.spinup_cycles times, warm-starting psi month
+    to month. Vegetation and soil must already be set (static, pre-fire). Nothing
+    is recorded in the outputs; only state['psi_last'] is updated, which the
+    monthly loop then uses as its first IC. Stops at the first failed month.
+    Returns one row per month run (cycle, month, psi mean/min/max, ok)."""
+    solver = solver or run_month_solver
+    rows = []
+    for cycle in range(1, args.spinup_cycles + 1):
+        for month in range(1, 13):
+            t_m, nv_m = _subset_atmbc_month(t_atmbc, net_flux, valid_times, year, month)
+            if t_m is None:
+                continue
+            simu.update_atmbc(HSPATM=1, IETO=1, time=t_m, netValue=nv_m)
+            simu.update_parm(TIMPRTi=list(simu.read_inputs("atmbc").time), IPRT=4, VTKF=2)
+            if state.get("psi_last") is not None:
+                simu.update_ic(INDP=1, pressure_head_ini=state["psi_last"])
+            print(f"  [spin-up {cycle}/{args.spinup_cycles}] {year}-{month:02d} …")
+            ok, why = solver(simu, args, float(t_m[-1]))
+            if not ok:
+                rows.append({"cycle": cycle, "month": month, "ok": False, "error": why})
+                print(f"  [spin-up] {year}-{month:02d} failed ({why}): stopping spin-up, "
+                      f"the run starts from the last completed spin-up month")
+                return rows
+            psi = simu.read_outputs("psi").iloc[-1].to_numpy(dtype=float, copy=True)
+            state["psi_last"] = psi
+            rows.append({"cycle": cycle, "month": month, "ok": True, "error": "",
+                         "psi_mean": float(psi.mean()), "psi_min": float(psi.min()),
+                         "psi_max": float(psi.max())})
+    return rows
+
+
+def _subset_atmbc_month(t_atmbc, net_flux, valid_times, year, month):
+    """pipeline_forcing.subset_atmbc_for_month without importing the pipeline
+    (keeps run_spinup_cycles testable without pyCATHY)."""
+    idx = np.where([pd.Timestamp(t).year == year and pd.Timestamp(t).month == month
+                    for t in valid_times])[0]
+    if len(idx) == 0:
+        return None, None
+    t_sub = np.asarray(t_atmbc, dtype=float)[idx]
+    return (t_sub - t_sub[0]).tolist(), np.asarray(net_flux)[idx]
+
+
+def load_spinup_forcing(args):
+    """Forcing of the spin-up year, with the same scaling as the run."""
+    etp, rain = load_forcing_series(args.spinup_year, args.spinup_year + 1,
+                                    args.etp_file, args.rain_file)
+    etp, rain = etp * args.etp_scale, rain * args.rain_scale
+    vt = etp.index.to_numpy()
+    t = ((vt - vt[0]) / np.timedelta64(1, "s")).astype(float)
+    return t, rain.to_numpy() * 1e-3 / 86400 - etp.to_numpy() * 1e-3 / 86400, vt
+
+
 def resolve_nodes_simple(grid3d, plotter, depths=(0, 1)):
     """Outlet (lowest surface node) + mid-elevation band, at each depth."""
     from scipy.spatial import cKDTree
@@ -785,6 +852,13 @@ def _parse_args(argv=None) -> argparse.Namespace:
                    help="rewrite the merged outputs (psi/sw/ET/recharge NetCDF, hgraph, "
                         "area-mean CSVs) after every N simulated months; ks_fire_monthly.csv "
                         "and failures.csv are saved after every month. 0 = only at the end")
+    p.add_argument("--spinup-cycles", type=int, default=0, metavar="N",
+                   help="spin-up: cycle the forcing of --spinup-year N times before the run, "
+                        "with the pre-fire vegetation and Ks, and start the run from the "
+                        "final psi (0 = no spin-up; scenario.py passes 3, as the Agramon runs)")
+    p.add_argument("--spinup-year", type=int, default=2017, metavar="YEAR",
+                   help="forcing year cycled during spin-up (2017 = first complete year, "
+                        "as pipeline_spinup.pick_default_spinup_year)")
     p.add_argument("--smoke-test", action="store_true",
                    help="run assertion-based checks of the pure helpers and exit")
     KsFire.add_ks_fire_args(p)
@@ -793,6 +867,79 @@ def _parse_args(argv=None) -> argparse.Namespace:
 
 
 # ── Smoke test ────────────────────────────────────────────────────────────────
+
+def _smoke_spinup(fd) -> None:
+    """Spin-up helpers without pyCATHY: pre-fire Ks per mode, and the cycle loop
+    on a fake simu (warm start chain, stop at the first failed month)."""
+    a = _parse_args([])
+    assert a.spinup_cycles == 0 and a.spinup_year == 2017, "spin-up off by default here"
+    # pre-fire Ks: time -> ks_ul; lai (ratio 1) -> ks_ul; off -> --permx
+    for argv in (["--ks-fire-mode", "time", "--ks-fire-preset", "median"],
+                 ["--ks-fire-mode", "lai"]):
+        aa = _parse_args(argv)
+        months = list(pd.date_range("2020-01-01", "2021-12-01", freq="MS"))
+        lai_b = {m: synthetic_lai(m, (5, 5), fd) for m in months}
+        lai_u = {m: synthetic_lai(m, (5, 5)) for m in months}
+        drv = lai_driver_values(aa.lai_ref, months, lai_b, lai_u)
+        c = finalize_ks_cfg(KsFire.ks_fire_config_from_args(aa),
+                            np.array([drv[m] for m in months]), aa.lai_ref)
+        d_unb = lai_driver_values(aa.lai_ref, [months[0]], lai_u, lai_u)[months[0]]
+        k = spinup_permx(c, aa, fd, d_unb)
+        assert np.isclose(k, c.ks_ul), (argv, k, c.ks_ul)
+    ao = _parse_args(["--ks-fire-mode", "off", "--permx", "1e-5"])
+    assert spinup_permx(KsFire.ks_fire_config_from_args(ao), ao, fd, 1.0) == 1e-5
+
+    class _Psi:
+        def __init__(self, v):
+            self.v = v
+
+        @property
+        def iloc(self):
+            return self
+
+        def __getitem__(self, i):
+            return pd.Series(self.v)
+
+    class FakeSimu:
+        def __init__(self):
+            self.ic, self.n = [], 0
+
+        def update_atmbc(self, **k):
+            self.t = k["time"]
+
+        def update_parm(self, **k):
+            pass
+
+        def read_inputs(self, what):
+            return pd.DataFrame({"time": self.t})
+
+        def update_ic(self, **k):
+            self.ic.append(k["pressure_head_ini"].copy())
+
+        def read_outputs(self, what):
+            return _Psi(np.full(4, -float(self.n)))
+
+    def solver(simu, args, t_end, fail_at=None):
+        simu.n += 1
+        return (simu.n != fail_at), ("boom" if simu.n == fail_at else "")
+
+    vt = pd.date_range("2017-01-01", "2017-12-31", freq="D").to_numpy()
+    t = ((vt - vt[0]) / np.timedelta64(1, "s")).astype(float)
+    nv = np.zeros(len(vt))
+    a2 = _parse_args(["--spinup-cycles", "2"])
+    sim, st = FakeSimu(), {"psi_last": None}
+    rows = run_spinup_cycles(sim, a2, t, nv, vt, 2017, st, solver=solver)
+    assert len(rows) == 24 and all(r["ok"] for r in rows)
+    assert len(sim.ic) == 23, "no warm start before the very first spin-up month"
+    assert np.allclose(st["psi_last"], -24.0) and np.allclose(sim.ic[0], -1.0)
+    sim, st = FakeSimu(), {"psi_last": None}
+    rows = run_spinup_cycles(sim, a2, t, nv, vt, 2017, st,
+                             solver=lambda s, a, te: solver(s, a, te, fail_at=5))
+    assert len(rows) == 5 and not rows[-1]["ok"] and np.allclose(st["psi_last"], -4.0)
+    assert _subset_atmbc_month(t, nv, vt, 2017, 2)[0][-1] == 27 * 86400
+    assert _subset_atmbc_month(t, nv, vt, 2018, 1) == (None, None)
+    print("  spin-up helpers OK")
+
 
 def smoke_test() -> None:
     args = _parse_args([])
@@ -831,7 +978,8 @@ def smoke_test() -> None:
     args_t = _parse_args(["--ks-fire-mode", "time"])
     cfg_t = finalize_ks_cfg(KsFire.ks_fire_config_from_args(args_t), burn)
     k_t = [KsFire.compute_permx_for_month(cfg_t, m) for m in months]
-    assert k_t[0] == cfg_t.ks_ll and k_t[-1] > k_t[i_f]
+    # pre-fire months are unburned (ks_ul), the fire month starts at ks_ll
+    assert k_t[0] == cfg_t.ks_ul and np.isclose(min(k_t), cfg_t.ks_ll) and k_t[-1] > k_t[i_f]
     r0 = soil_change_report(None, ks[0]); r1 = soil_change_report(ks[0], ks[0])
     r2 = soil_change_report(ks[0], ks[-1])
     assert r0["label"] == "initial" and not r1["changed"] and r2["changed"]
@@ -955,6 +1103,7 @@ def smoke_test() -> None:
     assert ic_settings(_parse_args(["--ic-wt-depth", "5"]), 3.0)["WTPOSITION"] == 0.0, "clipped"
     assert ic_settings(_parse_args(["--ic-wt-depth", "2", "--ic-wtposition", "1"]), 3.0)["WTPOSITION"] == 1.0
     describe_ks_cfg(cfg, args)
+    _smoke_spinup(fd)
     print("smoke test OK  (Ks range mm/hr: "
           f"{KsFire.m_s_to_mm_hr(ks.min()):.1f} - {KsFire.m_s_to_mm_hr(ks.max()):.1f})")
 
@@ -1195,10 +1344,57 @@ def run_pipeline(args: argparse.Namespace) -> None:
 
     sim_count = 0
 
+    def _set_veg(lai_2d):
+        veg_remapped, remap = AG.lai_to_veg_map(simu, lai_2d)
+        veg_map = AG.smooth_veg_map(veg_remapped)
+        _, veg_valid = simu._check_outside_DEM(veg_map)
+        simu.update_veg_map(veg_map, maxveg=AG.N_VEG_CLASSES)
+        return veg_map, veg_valid, remap
+
+    def _set_soil(veg_valid, remap, permx):
+        AG.update_soil_for_active_zones(
+            simu, set(int(z) for z in veg_valid), remap=remap,
+            base_zroot=args.zroot, pmin=args.pmin, scf=args.scf,
+            zroot_factors=AG.ZROOT_FACTORS, permx=permx,
+            permy_ratio=args.permy_ratio, permz_ratio=args.permz_ratio)
+        if args.two_layers:
+            # AG wrote the same PERMX in every stratum (and set the Feddes/veg
+            # tables). Re-apply the SPP_map with the burned top / stable deep
+            # split; FP_map is re-used as is, no extra kwargs (they would be
+            # stored in the soil/parm files).
+            spp_2l = two_layer_spp(simu.soil_SPP["SPP_map"], n_top, permx, permx_deep,
+                                   args.permy_ratio, args.permz_ratio)
+            simu.update_soil(SPP_map=spp_2l, FP_map=simu.soil_FP["FP_map"])
+
     # monthly backup: reuse months already simulated with the same settings
     bdir = Path(args.path2prj) / "_monthly_backup" / scenario
     resume_ok = prepare_backup(bdir, run_fingerprint(args, months), resume=not args.no_resume)
     n_restored = 0
+
+    # spin-up (pre-fire vegetation + Ks, forcing of --spinup-year cycled N times).
+    # Skipped when the first month comes from the backup: its psi chain already
+    # starts from the spun-up state (the spin-up args are in the fingerprint).
+    if args.spinup_cycles > 0 and not (resume_ok and _month_file(bdir, months[0]).exists()):
+        print(f"[spin-up] {args.spinup_cycles} cycle(s) of {args.spinup_year}, "
+              f"pre-fire LAI and Ks …")
+        m0 = months[0]
+        drv_unb = lai_driver_values(args.lai_ref, [m0], lai_unburned, lai_unburned)[m0]
+        k_spin = spinup_permx(cfg, args, fire_date, drv_unb)
+        _, veg_valid0, remap0 = _set_veg(lai_unburned[m0])
+        _set_soil(veg_valid0, remap0, k_spin)
+        print(f"  spin-up Ks {KsFire.m_s_to_mm_hr(k_spin):.1f} mm/hr"
+              + (f" (top) / {KsFire.m_s_to_mm_hr(permx_deep):.1f} mm/hr (deep)"
+                 if args.two_layers else ""))
+        t_sp, nv_sp, vt_sp = load_spinup_forcing(args)
+        simu.create_mesh_vtk(verbose=False)   # as the loop's first month (update_ic mapping)
+        sp_rows = run_spinup_cycles(simu, args, t_sp, nv_sp, vt_sp, args.spinup_year, state)
+        pd.DataFrame(sp_rows).to_csv(out_dir / "spinup_diagnostic.csv", index=False)
+        n_ok = sum(r["ok"] for r in sp_rows)
+        if n_ok < 12 * args.spinup_cycles:
+            failures.append(f"spin-up: {n_ok}/{12 * args.spinup_cycles} months completed")
+        for c in sorted({r["cycle"] for r in sp_rows if r["ok"]}):
+            last = [r for r in sp_rows if r["ok"] and r["cycle"] == c][-1]
+            print(f"  spin-up cycle {c}: end psi mean {last['psi_mean']:.3f} m")
 
     try:
         for dt in months:
@@ -1223,10 +1419,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
                       f"({n_restored} month(s) restored)")
             n_fail0 = len(failures)
             lai_2d = lai_all[dt]
-            veg_remapped, remap = AG.lai_to_veg_map(simu, lai_2d)
-            veg_map = AG.smooth_veg_map(veg_remapped)
-            _, veg_valid = simu._check_outside_DEM(veg_map)
-            simu.update_veg_map(veg_map, maxveg=AG.N_VEG_CLASSES)
+            veg_map, veg_valid, remap = _set_veg(lai_2d)
             veg_hist[dt], lai_hist[dt] = veg_map.copy(), lai_2d.copy()
 
             # ── Ks from ks_fire_utils (the point of this test) ──
@@ -1241,19 +1434,7 @@ def run_pipeline(args: argparse.Namespace) -> None:
                             "permx_deep_m_s": permx_deep if args.two_layers else np.nan,
                             "permx_deep_mm_hr": (KsFire.m_s_to_mm_hr(permx_deep)
                                                  if args.two_layers else np.nan)})
-            AG.update_soil_for_active_zones(
-                simu, set(int(z) for z in veg_valid), remap=remap,
-                base_zroot=args.zroot, pmin=args.pmin, scf=args.scf,
-                zroot_factors=AG.ZROOT_FACTORS, permx=permx,
-                permy_ratio=args.permy_ratio, permz_ratio=args.permz_ratio)
-            if args.two_layers:
-                # AG wrote the same PERMX in every stratum (and set the Feddes/veg
-                # tables). Re-apply the SPP_map with the burned top / stable deep
-                # split; FP_map is re-used as is, no extra kwargs (they would be
-                # stored in the soil/parm files).
-                spp_2l = two_layer_spp(simu.soil_SPP["SPP_map"], n_top, permx, permx_deep,
-                                       args.permy_ratio, args.permz_ratio)
-                simu.update_soil(SPP_map=spp_2l, FP_map=simu.soil_FP["FP_map"])
+            _set_soil(veg_valid, remap, permx)
 
             # ── soil-change check for this iteration ──
             rep = soil_change_report(prev_permx, permx)

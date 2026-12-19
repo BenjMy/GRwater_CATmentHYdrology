@@ -31,6 +31,8 @@ Usage
     python scenario.py --compare-only                # skip the runs, only compare
     python scenario.py --wet --only control control_2L lai_2L   # wetter forcing + IC
     python scenario.py --quick --wet                 # 5x5 grid, fast sanity run
+    python scenario.py --no-spinup                   # old behaviour (spin-up is ON by default:
+                                                     # 3 x 2017, root suffix _spinup)
 
 Custom scenarios (--config, .toml or .json)
 -------------------------------------------
@@ -70,6 +72,10 @@ WET_ARGS = ["--rain-scale", "3", "--ic-wt-depth", "2.5", "--pmin", "-15",
             "--eta-net-neg-mode", "gross"]
 # quick-test preset (--quick): 5x5 synthetic DEM (no spatial heterogeneity, much faster)
 QUICK_ARGS = ["--n", "5"]
+# spin-up (ON by default, as every Agramon hypothesis/paper run, Ben 2026-12-18): cycle
+# 2017 (first complete forcing year) N times with pre-fire LAI/Ks before the run.
+# --no-spinup turns it off; spun-up runs use their own root (suffix _spinup).
+SPINUP_CYCLES_DEFAULT = 3
 # Results live OUTSIDE lib/: <repo>/results/synthetic_LAI_Ks[_wet][_quick]
 # (override the base with $SYNTH_KS_ROOT or --root).
 RESULTS_BASE = Path(os.environ.get("SYNTH_KS_ROOT") or
@@ -152,11 +158,20 @@ BUILTIN = [
 
     # other initial condition: NOT comparable with the others -> own tag, and
     # excluded from the automatic comparison (see EXCLUDE_FROM_COMPARISON)
-    _s("deep_wt", ["--ks-fire-mode", "lai", "--ic-wtposition", "8"],
-       {"ic"}, "hydrostatic IC, water table 8 m above the grid base"),
+    # (no spin-up: the point is the IC itself)
+    _s("deep_wt", ["--ks-fire-mode", "lai", "--ic-wtposition", "8", "--spinup-cycles", "0"],
+       {"ic"}, "hydrostatic IC, water table 8 m above the grid base, no spin-up"),
+
+    # spin-up check: same as control_2L / lai_2L but starting cold from the IC.
+    # Excluded from the automatic comparison (it would pair with the spun-up control);
+    # compare by hand with control_2L / lai_2L.
+    _s("control_2L_nospinup", ["--ks-fire-mode", "off", *L2, "--spinup-cycles", "0"],
+       {"spinup", "control", "layers2"}, "constant Ks, 2 layers, no spin-up"),
+    _s("lai_2L_nospinup", ["--ks-fire-mode", "lai", *L2, "--spinup-cycles", "0"],
+       {"spinup", "lai", "layers2"}, "Ks from LAI recovery ratio, 2 layers, no spin-up"),
 ]
 
-EXCLUDE_FROM_COMPARISON = {"deep_wt"}
+EXCLUDE_FROM_COMPARISON = {"deep_wt", "control_2L_nospinup", "lai_2L_nospinup"}
 
 
 def load_config(path: Path) -> list[Scenario]:
@@ -221,6 +236,8 @@ def build_command(sc: Scenario, root: Path, a: argparse.Namespace) -> list[str]:
         cmd += QUICK_ARGS   # 5x5 grid
     if a.slope is not None:
         cmd += ["--slope", str(a.slope)]
+    if a.spinup_cycles > 0:
+        cmd += ["--spinup-cycles", str(a.spinup_cycles), "--spinup-year", str(a.spinup_year)]
     cmd += sc.args          # scenario-specific
     cmd += a.extra          # global overrides last, so they win (argparse: last value wins)
     return cmd
@@ -306,6 +323,12 @@ def _parse_args(argv=None) -> argparse.Namespace:
                         "(suffix _slope<M/M>) so slopes never mix; compare slopes by running "
                         "once per slope, e.g. for s in 0 0.05 0.15; do python scenario.py "
                         "--slope $s ...; done")
+    p.add_argument("--spinup-cycles", type=int, default=SPINUP_CYCLES_DEFAULT, metavar="N",
+                   help="spin-up cycles of --spinup-year before every run (pre-fire LAI/Ks). "
+                        "Spun-up runs use their own root (suffix _spinup)")
+    p.add_argument("--no-spinup", dest="spinup_cycles", action="store_const", const=0,
+                   help="no spin-up (old behaviour, old roots without the _spinup suffix)")
+    p.add_argument("--spinup-year", type=int, default=2017, metavar="YEAR")
     p.add_argument("--start-year", type=int, default=2020)
     p.add_argument("--end-year", type=int, default=2024,
                    help="exclusive (2024 -> simulates 2020-2023, 3.5 yr after the fire)")
@@ -348,6 +371,8 @@ def main(argv=None) -> int:
         base = base.with_name(base.name + "_quick")
     if a.slope is not None and not a.root:
         base = base.with_name(base.name + f"_slope{a.slope:g}")
+    if a.spinup_cycles > 0 and not a.root:
+        base = base.with_name(base.name + "_spinup")
     root = base.expanduser().resolve()
 
     if a.compare_only:
@@ -358,7 +383,8 @@ def main(argv=None) -> int:
         print("Nothing selected.")
         return 1
     print(f"{len(scs)} scenario(s): {', '.join(s.name for s in scs)}")
-    print(f"root: {root} | years {a.start_year}-{a.end_year - 1} | jobs {a.jobs}")
+    print(f"root: {root} | years {a.start_year}-{a.end_year - 1} | jobs {a.jobs} | spin-up "
+          + (f"{a.spinup_cycles} x {a.spinup_year}" if a.spinup_cycles > 0 else "off"))
 
     if a.dry_run:
         for sc in scs:

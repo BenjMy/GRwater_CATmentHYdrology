@@ -1114,6 +1114,40 @@ def test_cmp_eta_variants():
     assert SA.diagnose_eta_vs_etp({"a": {"mon": mon}}) == ["a"]
 
 
+def test_synthetic_spinup():
+    """Synthetic Ks/LAI study: spin-up on by default in scenario.py (3 x 2017, own
+    root), cold-start checks override it, helpers pass their own smoke checks."""
+    import sys, io, contextlib
+    from pathlib import Path
+    from datetime import date
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "synthetic_LAI_Ks"))
+    import scenario as SC
+    import synthetic_ksfire_LAI as SK
+    sc = {s.name: s for s in SC.BUILTIN}
+    a = SC._parse_args([])
+    assert a.spinup_cycles == 3 and a.spinup_year == 2017
+    root = Path("/tmp/r")
+    cmd = SC.build_command(sc["lai_2L"], root, a)
+    assert SK._parse_args(cmd[2:]).spinup_cycles == 3
+    for name in ("deep_wt", "control_2L_nospinup", "lai_2L_nospinup"):
+        assert SK._parse_args(SC.build_command(sc[name], root, a)[2:]).spinup_cycles == 0, name
+        assert name in SC.EXCLUDE_FROM_COMPARISON
+    a0 = SC._parse_args(["--no-spinup"])
+    assert a0.spinup_cycles == 0 and "--spinup-cycles" not in SC.build_command(sc["lai_2L"], root, a0)
+    for argv, suffix in (([], "synthetic_LAI_Ks_spinup"), (["--wet"], "synthetic_LAI_Ks_wet_spinup"),
+                         (["--no-spinup"], "synthetic_LAI_Ks")):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            SC.main(argv + ["--dry-run", "--only", "control"])
+        assert f"root: " in buf.getvalue() and f"/{suffix} |" in buf.getvalue(), (argv, buf.getvalue())
+    with contextlib.redirect_stdout(io.StringIO()):
+        SK._smoke_spinup(date(2020, 7, 1))
+    extra = SC.load_config(Path(SC.HERE) / "scenarios.toml")     # the file the README documents
+    assert {"sev_low_2L", "sev_high_2L", "lai_2L_wetIC"} <= {s.name for s in extra}
+    for s in extra:
+        SK._parse_args(SC.build_command(s, root, a)[2:])
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

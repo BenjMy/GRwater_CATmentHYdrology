@@ -74,7 +74,9 @@ Tag `default` is what runs when you give no `--only`.
 | `burnsev_2L` | burnsev | static, severity 0.6 | 2 layers |
 | `lai_2L_top0.5` | lai, geometry | LAI | 2 layers, 0.5 m burned topsoil |
 | `lai_2L_deepK5e-5` | lai, geometry | LAI | 2 layers, deep Ks 5e-5 m/s |
-| `deep_wt` | ic | LAI | hydrostatic IC (not compared) |
+| `deep_wt` | ic | LAI | hydrostatic IC, no spin-up (not compared) |
+| `control_2L_nospinup` | spinup, control | constant (`off`) | 2 layers, no spin-up (not compared) |
+| `lai_2L_nospinup` | spinup, lai | from LAI recovery ratio | 2 layers, no spin-up (not compared) |
 
 Other tags: `ks` (all Ks-mode scenarios except geometry/ic), `layers1`, `layers2`.
 
@@ -186,6 +188,33 @@ python scenario.py --wet --extra --rain-scale 5 --ic-head -0.5     # even wetter
 prints the resulting annual rain and ETp. The default period is now 2020-2023
 (`--end-year 2024`, 3.5 years after the 2020-07-01 fire).
 
+### Spin-up (on by default, `--no-spinup`)
+
+As for every Agramon hypothesis and paper run (Ben, 2026-12-18), each scenario first cycles the
+forcing of 2017 (first complete year, `--spinup-year`) 3 times (`--spinup-cycles`), with the
+**pre-fire** vegetation (unburned synthetic LAI of the first month) and the **pre-fire** Ks
+(`off`: `--permx`; `time`: `ks_ul`; `lai`: Ks at the unburned LAI; `burn_severity`: its static
+Ks; the deep layer keeps its stable Ks). Only the final pressure head is kept: it becomes the
+IC of the first simulated month, so the run no longer starts from the uniform −15 m (or the
+`--wet` water table). Spin-up uses the same `--rain-scale` / `--etp-scale` as the run.
+
+- Spun-up runs go to their own root, suffix `_spinup` (e.g. `results/synthetic_LAI_Ks_spinup`,
+  `results/synthetic_LAI_Ks_wet_spinup`), so they never mix with the older cold-start runs.
+- `deep_wt` keeps no spin-up (the IC is the point of that test). `control_2L_nospinup` and
+  `lai_2L_nospinup` (tag `spinup`) start cold in the same root, to see what the spin-up changes;
+  they are left out of the automatic comparison.
+- Each run writes `outputs/spinup_diagnostic.csv` (psi mean/min/max at the end of every spin-up
+  month and cycle). A spin-up month that fails stops the spin-up (logged in `failures.csv`)
+  and the run starts from the last completed month.
+- When the first month is reloaded from the monthly backup, the spin-up is skipped.
+- `python scenario.py --no-spinup` gives the old behaviour and the old roots.
+  `synthetic_ksfire_LAI.py` alone keeps `--spinup-cycles 0` by default.
+
+```bash
+python scenario.py --wet --only default spinup            # spun up + the two cold-start checks
+python scenario.py --spinup-cycles 5 --only control_2L lai_2L
+```
+
 ### DEM slope (`--slope`)
 
 The default DEM is flat (outlet = one cell 1 mm lower). `--slope S` (m/m, 0.1 = 10 %) tilts it
@@ -248,8 +277,9 @@ description = "LAI mode, strong post-fire Ks loss"
 - A name that already exists in `scenario.py` is replaced by the one in the file.
 - Ks values are in m/s (1 mm/hr = 2.778e-7 m/s).
 
-The provided `scenarios.toml` contains severity, Ks-anchor, recovery-rate, vegetation-speed
-and topsoil-geometry variants:
+The provided `scenarios.toml` contains severity (`severity`), Ks-anchor (`anchors`), recovery-rate
+(`rate`), vegetation-speed (`vegetation`) and topsoil-geometry (`geometry`) variants, plus a
+wet-IC run without spin-up (`ic`, `lai_2L_wetIC`: leave it out of the comparison):
 
 ```bash
 python scenario.py --config scenarios.toml --list
