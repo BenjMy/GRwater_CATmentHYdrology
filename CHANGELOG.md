@@ -14,6 +14,12 @@ also get a DOI (§1 of the README).
 ## [Unreleased]
 
 ### Added
+- Synthetic Ks/LAI study (`lib/synthetic_LAI_Ks`): spin-up, matching the Agramon runs.
+  `synthetic_ksfire_LAI.py --spinup-cycles N --spinup-year 2017` cycles that year's forcing with
+  pre-fire LAI and Ks (`spinup_permx`) and starts the run from the final psi; writes
+  `outputs/spinup_diagnostic.csv`. `scenario.py` turns it on by default (3 x 2017, root suffix
+  `_spinup`, `--no-spinup` for the old roots); `deep_wt` and the new `control_2L_nospinup` /
+  `lai_2L_nospinup` start cold and are left out of the comparison.
 - No-fire counterfactual LAI (`--lai-scenario nofire`, `--lai-nofire-date`; `pipeline_lai.nofire_lai`): from the
   fire date on, each pixel's LAI is its pre-fire mean for that calendar month ("same hillslope, no fire"
   control on the burned mesh). Logged as `lai_scenario` (empty = observed), part of the skip keys,

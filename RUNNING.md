@@ -81,11 +81,13 @@ python scenario.py --dry-run
 python scenario.py --root <OUT_ROOT> --jobs 3                       # default set + comparison
 python scenario.py --root <OUT_ROOT> --only control_2L control_ks_median_2L time_median_2L control_ks_lower_2L time_lower_2L lai_2L --wet   # each time_* preset needs its control_ks_* (same unburned Ks)
 python scenario.py --root <OUT_ROOT> --quick --wet                  # 5x5 grid sanity run
+python scenario.py --wet --only default spinup                      # spin-up ON by default (3 x 2017, root ..._spinup); spinup tag = cold-start checks
+python scenario.py --no-spinup                                      # old cold-start behaviour and roots
 python scenario.py --root <OUT_ROOT> --config <MY_SCENARIOS.toml>   # custom, see scenario.py docstring
 ```
 Plot / compare (also run automatically at the end of `scenario.py` unless `--no-compare`):
 ```bash
-python synthetic_ksfire_analysis.py --root <OUT_ROOT> --out <OUT_ROOT>/_comparison --fire-date <YYYY-MM-DD> --exclude deep_wt
+python synthetic_ksfire_analysis.py --root <OUT_ROOT> --out <OUT_ROOT>/_comparison --fire-date <YYYY-MM-DD> --exclude deep_wt control_2L_nospinup lai_2L_nospinup
 python synthetic_ksfire_analysis.py --slopes <ROOT_SLOPE1> <ROOT_SLOPE2> --out <OUT_SLOPES>
 python scenario.py --root <OUT_ROOT> --compare-only
 ```

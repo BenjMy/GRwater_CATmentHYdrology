@@ -111,6 +111,7 @@ ZROOT_SETS=("0.3 0.6 2.0 3.0 5.0")
 ## 3. Task list by study
 
 ### 3.1 Synthetic Ks fire study (`lib/synthetic_LAI_Ks/synthetic_ksfire_LAI.py`)
+- [x] 🟡 Spin-up as the Agramon runs: `scenario.py` default 3 cycles of 2017 with pre-fire LAI/Ks, root suffix `_spinup`; `control_2L_nospinup` / `lai_2L_nospinup` as cold-start checks. Helpers tested on a fake simu only (no pyCATHY in the session). **Run** `python scenario.py --wet --only default spinup` and check `outputs/spinup_diagnostic.csv` flattens across cycles
 - [x] ✅ Results relocated outside `lib/`: default root `<repo>/results/synthetic_LAI_Ks[_wet][_quick]` (override `$SYNTH_KS_ROOT` / `--root`); committed runs moved there
 - [x] ✅ `_comparison`: new `fig_cmp_atmospheric.png` (rain, ETp, cumulative balance, LAI)
 - [x] ✅ README: hypotheses table per scenario + daily-forcing caveat (to review scientifically)
