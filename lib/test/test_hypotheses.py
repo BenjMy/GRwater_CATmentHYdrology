@@ -26,7 +26,8 @@ matplotlib.use("Agg")
 
 import hyp_common as H
 
-EXPECTED = {"hyp1_layers_Ks": 9, "hyp2_LAI_SCF": 6, "hyp3_ic": 9, "hyp4_SW": 3}
+EXPECTED = {"hyp1_layers_Ks": 9, "hyp2_LAI_SCF": 6, "hyp3_ic": 9, "hyp4_SW": 3, "hyp5_nofire": 2,
+            "hyp6_ks_fire": 10}
 hyps = H.load_hypotheses()
 assert {k: len(h.variants) for k, h in hyps.items()} == EXPECTED, hyps.keys()
 
@@ -43,9 +44,32 @@ h2 = hyps["hyp2_LAI_SCF"]
 cmd = H.variant_command(h2, next(v for v in h2.variants if v.args["pmin"] == "-1e35"), tmp)
 assert "--pmin=-1e35" in cmd and "--no-plots" in cmd
 assert cmd[cmd.index("--path2prj") + 1] == str(tmp / "prj")
-assert "--no-spinup" in H.variant_command(hyps["hyp3_ic"], hyps["hyp3_ic"].variants[0], tmp)
-sp = next(v for v in hyps["hyp3_ic"].variants if v.name == "wt1_spinup3")
+# hyp3 (spin-up on for all since 2026-12-18): only the two *_nospinup controls start cold
+ns3 = next(v for v in hyps["hyp3_ic"].variants if v.name == "wt1_nospinup")
+assert "--no-spinup" in H.variant_command(hyps["hyp3_ic"], ns3, tmp)
+sp = next(v for v in hyps["hyp3_ic"].variants if v.name == "wt1")
 assert "--no-spinup" not in H.variant_command(hyps["hyp3_ic"], sp, tmp)
+
+# hyp6: every variant spun up, Ks options reach the driver and parse there
+import numpy as np
+from datetime import date
+import argparse as _ap
+from utils import ks_fire_utils as KF
+import pipeline_ks as PK
+h6 = hyps["hyp6_ks_fire"]
+assert {v.args.get("ks-fire-mode", "off") for v in h6.variants} == {"off", "lai", "time", "burn_severity"}
+for v in h6.variants:
+    c6 = H.variant_command(h6, v, tmp)
+    assert "--no-spinup" not in c6 and c6[c6.index("--spinup-cycles") + 1] == "3", (v.name, c6)
+    p6 = _ap.ArgumentParser()                # the driver's --ks-fire-* group (run_cathy_lai needs geopandas)
+    KF.add_ks_fire_args(p6)
+    p6.set_defaults(ks_fire_date=PK.FIRE_DATE_DEFAULT)
+    a6, _ = p6.parse_known_args(c6[2:])
+    cfg6 = PK.ks_config_from_args(a6)          # raises if a mode misses an input
+    pre, post = PK.ks_for_month(cfg6, date(2019, 7, 1), np.full(2, 0.5), 6e-4), \
+        PK.ks_for_month(cfg6, date(2020, 8, 1), np.full(2, 0.05), 6e-4)
+    assert np.isclose(pre, 6e-4), (v.name, pre)            # unburned before the fire: same spin-up
+    assert (post < 6e-4) == (v.group != "control"), (v.name, post)
 two = next(v for v in hyps["hyp1_layers_Ks"].variants if v.name == "2L_d0.5_b1e-5")
 c2 = H.variant_command(hyps["hyp1_layers_Ks"], two, tmp)
 assert c2[c2.index("--permx-bottom") + 1] == "1e-5" and c2[c2.index("--ks-layer-depth") + 1] == "0.5"
@@ -72,6 +96,7 @@ def fake_run(cmd, cwd=None, **kw):
     return types.SimpleNamespace(returncode=0)
 
 H.subprocess.run = fake_run
+H._run_tee = lambda cmd, cwd=None, env=None, keep=15: (fake_run(cmd, cwd).returncode, "")   # drivers go through _run_tee
 study = tmp / "run" / "hyp4_SW"
 man = H.run_variants(hyps["hyp4_SW"], study)
 assert man["SW_wet"]["status"] == "ok" and man["SW_dry"]["status"] == "failed"
@@ -210,7 +235,8 @@ assert (bstudy / "study_report.md").exists() and (bstudy / "figures" / "hyp4_SW_
 json.loads((bstudy / "manifest.json").read_text())
 
 # ── every hyp file exposes HYPOTHESIS + run ──
-for mod in ("hyp1_layers_Ks", "hyp2_LAI_SCF", "hyp3_ic", "hyp4_SW", "run_all_hypotheses"):
+for mod in ("hyp1_layers_Ks", "hyp2_LAI_SCF", "hyp3_ic", "hyp4_SW", "hyp5_nofire", "hyp6_ks_fire",
+            "run_all_hypotheses"):
     m = __import__(mod)
     if mod != "run_all_hypotheses":
         assert m.HYPOTHESIS in hyps and callable(m.run), mod
