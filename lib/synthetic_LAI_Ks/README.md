@@ -277,8 +277,9 @@ description = "LAI mode, strong post-fire Ks loss"
 - A name that already exists in `scenario.py` is replaced by the one in the file.
 - Ks values are in m/s (1 mm/hr = 2.778e-7 m/s).
 
-The provided `scenarios.toml` contains severity, Ks-anchor, recovery-rate, vegetation-speed
-and topsoil-geometry variants:
+The provided `scenarios.toml` contains severity (`severity`), Ks-anchor (`anchors`), recovery-rate
+(`rate`), vegetation-speed (`vegetation`) and topsoil-geometry (`geometry`) variants, plus a
+wet-IC run without spin-up (`ic`, `lai_2L_wetIC`: leave it out of the comparison):
 
 ```bash
 python scenario.py --config scenarios.toml --list

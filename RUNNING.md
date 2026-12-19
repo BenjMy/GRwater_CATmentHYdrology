@@ -92,7 +92,7 @@ python synthetic_ksfire_analysis.py --slopes <ROOT_SLOPE1> <ROOT_SLOPE2> --out <
 python scenario.py --root <OUT_ROOT> --compare-only
 ```
 Output `<OUT_ROOT>/_comparison/`: `fig_cmp_*.png` (incl. `fig_cmp_eta_variants.png`: net / raw / gross ETa), `summary_*.csv`.
-`scenarios.toml` is mentioned in `synthetic_LAI_Ks/README.md` but is **[MISSING]**: create `<MY_SCENARIOS.toml>` if you need extras.
+Extra scenarios (severity, Ks anchors, recovery rate, vegetation speed, topsoil, wet IC): `python scenario.py --config scenarios.toml --list` (file in `synthetic_LAI_Ks/`).
 
 ## D. Rain-via-irrigation A/B test (withIrr build)
 

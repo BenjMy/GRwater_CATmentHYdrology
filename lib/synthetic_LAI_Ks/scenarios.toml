@@ -1,0 +1,65 @@
+# scenarios.toml - extra synthetic Ks/fire scenarios for scenario.py --config
+# ===========================================================================
+# One table per scenario: args (strings, passed to synthetic_ksfire_LAI.py), tags, description.
+# Ks in m/s (1 mm/hr = 2.778e-7 m/s). All 2 layers (script default) unless stated.
+# Spin-up comes from scenario.py (3 x 2017 by default) unless a scenario sets --spinup-cycles.
+#
+#   python scenario.py --config scenarios.toml --list
+#   python scenario.py --config scenarios.toml --only control control_2L severity anchors vegetation
+#   python scenario.py --config scenarios.toml --compare-only --compare-exclude lai_2L_wetIC
+
+# ── burn severity (static step, built-in burnsev_2L = 0.6) ──
+[sev_low_2L]
+args = ["--ks-fire-mode", "burn_severity", "--ks-fire-severity", "0.3", "--two-layers"]
+tags = ["custom", "severity"]
+description = "static Ks reduction, low severity 0.3"
+
+[sev_high_2L]
+args = ["--ks-fire-mode", "burn_severity", "--ks-fire-severity", "0.9", "--two-layers"]
+tags = ["custom", "severity"]
+description = "static Ks reduction, high severity 0.9"
+
+# ── Ks anchors of the lai mode (burned / unburned Ks) ──
+[lai_2L_lowKs]
+args = ["--ks-fire-mode", "lai", "--ks-fire-ll", "1.4e-6", "--ks-fire-ul", "1.2e-5", "--two-layers"]
+tags = ["custom", "anchors"]
+description = "LAI mode, strong post-fire Ks loss (5 -> 43 mm/hr)"
+
+[lai_2L_mildKs]
+args = ["--ks-fire-mode", "lai", "--ks-fire-ll", "8.3e-6", "--ks-fire-ul", "1.2e-5", "--two-layers"]
+tags = ["custom", "anchors"]
+description = "LAI mode, mild post-fire Ks loss (30 -> 43 mm/hr)"
+
+# ── Ks recovery rate of the time mode (built-in time_2L: overall_average, r = 4.47 /yr) ──
+[time_2L_r1]
+args = ["--ks-fire-mode", "time", "--ks-fire-preset", "overall_average", "--ks-fire-rate", "1.0", "--two-layers"]
+tags = ["custom", "rate"]
+description = "logistic recovery, slow rate 1 /yr"
+
+[time_2L_r20]
+args = ["--ks-fire-mode", "time", "--ks-fire-preset", "overall_average", "--ks-fire-rate", "20", "--two-layers"]
+tags = ["custom", "rate"]
+description = "logistic recovery, fast rate 20 /yr"
+
+# ── speed of the synthetic LAI regrowth (default 0.8 /yr) ──
+[lai_2L_vegslow]
+args = ["--ks-fire-mode", "lai", "--lai-recovery-rate", "0.4", "--two-layers"]
+tags = ["custom", "vegetation"]
+description = "LAI mode, slow vegetation regrowth 0.4 /yr"
+
+[lai_2L_vegfast]
+args = ["--ks-fire-mode", "lai", "--lai-recovery-rate", "1.6", "--two-layers"]
+tags = ["custom", "vegetation"]
+description = "LAI mode, fast vegetation regrowth 1.6 /yr"
+
+# ── burned topsoil thickness (default 0.1 m; built-in lai_2L_top0.5) ──
+["lai_2L_top0.3"]
+args = ["--ks-fire-mode", "lai", "--top-depth", "0.3", "--two-layers"]
+tags = ["custom", "geometry"]
+description = "LAI mode, burned topsoil 0.3 m thick"
+
+# ── other initial condition: NOT comparable, leave it out with --compare-exclude ──
+[lai_2L_wetIC]
+args = ["--ks-fire-mode", "lai", "--ic-head", "-1", "--spinup-cycles", "0", "--two-layers"]
+tags = ["custom", "ic"]
+description = "LAI mode, wet uniform IC (-1 m), no spin-up (the IC is the test)"

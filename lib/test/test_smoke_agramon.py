@@ -1142,6 +1142,10 @@ def test_synthetic_spinup():
         assert f"root: " in buf.getvalue() and f"/{suffix} |" in buf.getvalue(), (argv, buf.getvalue())
     with contextlib.redirect_stdout(io.StringIO()):
         SK._smoke_spinup(date(2020, 7, 1))
+    extra = SC.load_config(Path(SC.HERE) / "scenarios.toml")     # the file the README documents
+    assert {"sev_low_2L", "sev_high_2L", "lai_2L_wetIC"} <= {s.name for s in extra}
+    for s in extra:
+        SK._parse_args(SC.build_command(s, root, a)[2:])
 
 
 if __name__ == "__main__":
