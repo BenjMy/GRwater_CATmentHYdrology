@@ -14,6 +14,9 @@ also get a DOI (§1 of the README).
 ## [Unreleased]
 
 ### Added
+- `hyp6_ks_fire` (`lib/hyp6_ks_fire.py`, `hypotheses.toml`): the synthetic Ks/LAI study on Agramon:
+  constant-Ks controls vs LAI-, time- (Thomas 2021 rates 4.47 / 13.63 / 3.21) and burn-severity-driven Ks,
+  1 and 2 layers (10 runs, anchors as hyp1 ksfire, spin-up from `[common]`). In `run_all_hypotheses.py`.
 - Synthetic Ks/LAI study (`lib/synthetic_LAI_Ks`): spin-up, matching the Agramon runs.
   `synthetic_ksfire_LAI.py --spinup-cycles N --spinup-year 2017` cycles that year's forcing with
   pre-fire LAI and Ks (`spinup_permx`) and starts the run from the final psi; writes
@@ -28,6 +31,8 @@ also get a DOI (§1 of the README).
   metrics compare every other variant with that control. `[<hyp>.validation]` now overrides `[validation]` per hypothesis.
 
 ### Changed
+- `test_hypotheses.py` brought up to date: hyp5/hyp6 counts, hyp3 no-spin-up controls after the
+  spin-up change, fake driver patched through `_run_tee`.
 - `lib/` file names follow role prefixes (old names kept as shims: same module object on import,
   and `python old_name.py ...` still runs the new script):
   `run_*` entry points (`Agramon_withLAI_withETp` → `run_cathy_lai`, `scenario_runner` → `run_batch`,

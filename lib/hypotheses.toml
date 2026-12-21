@@ -123,3 +123,30 @@ variants = [
 ]
 [hyp5_nofire.validation]
 control_variant = "nofire"
+
+# ── hyp6: post-fire Ks models (the synthetic Ks/LAI study on the real catchment) ───────
+# Mirrors lib/synthetic_LAI_Ks/scenario.py on Agramon: constant-Ks controls vs Ks of the top
+# layer driven each month by the observed LAI (Thomas et al. 2021, Eq. 11), by time since the
+# fire (logistic, Ebel & Martin 2017 / Thomas Eq. 9) or by a static burn-severity step, in
+# 1 and 2 layers. Agramon anchors as hyp1 ksfire: unburned Ks = 6e-4 m/s (= [common] permx),
+# post-fire minimum 1e-5 m/s, LAI 0.05 (just after the fire) -> 0.55 (recovered); 2L = subsoil
+# 1e-5 m/s below 0.5 m. Logistic rates (yr^-1) are the Thomas et al. 2021 Table 1 fits:
+# overall_average 4.47, median 13.63 (fast), lower_bound 3.21 (slow). Their absolute Ks (5-88
+# mm/hr, Fish Fire soils) are NOT used: they are far below the calibrated Agramon Ks.
+# Before 2020-07-01 every mode uses the unburned Ks (pipeline_ks.ks_for_month), so the spin-up
+# ([common], 3 x 2017) is the same as the control's. Compare each run with the control of
+# the same layering (control_1L / control_2L).
+[hyp6_ks_fire]
+description = "Post-fire Ks: constant vs LAI-, time- and burn-severity-driven Ks, 1 and 2 layers"
+variants = [
+  { name = "control_1L",   group = "control", permx = "6e-4" },
+  { name = "control_2L",   group = "control", permx = "6e-4", permx-bottom = "1e-5", ks-layer-depth = "0.5" },
+  { name = "lai_1L",       group = "lai",  permx = "6e-4", ks-fire-mode = "lai", ks-fire-lai-ll = "0.05", ks-fire-lai-ul = "0.55", ks-fire-ll = "1e-5", ks-fire-ul = "6e-4" },
+  { name = "lai_2L",       group = "lai",  permx = "6e-4", permx-bottom = "1e-5", ks-layer-depth = "0.5", ks-fire-mode = "lai", ks-fire-lai-ll = "0.05", ks-fire-lai-ul = "0.55", ks-fire-ll = "1e-5", ks-fire-ul = "6e-4" },
+  { name = "time_1L",      group = "time", permx = "6e-4", ks-fire-mode = "time", ks-fire-ll = "1e-5", ks-fire-ul = "6e-4", ks-fire-rate = "4.47" },
+  { name = "time_2L",      group = "time", permx = "6e-4", permx-bottom = "1e-5", ks-layer-depth = "0.5", ks-fire-mode = "time", ks-fire-ll = "1e-5", ks-fire-ul = "6e-4", ks-fire-rate = "4.47" },
+  { name = "time_fast_2L", group = "time", permx = "6e-4", permx-bottom = "1e-5", ks-layer-depth = "0.5", ks-fire-mode = "time", ks-fire-ll = "1e-5", ks-fire-ul = "6e-4", ks-fire-rate = "13.63" },
+  { name = "time_slow_2L", group = "time", permx = "6e-4", permx-bottom = "1e-5", ks-layer-depth = "0.5", ks-fire-mode = "time", ks-fire-ll = "1e-5", ks-fire-ul = "6e-4", ks-fire-rate = "3.21" },
+  { name = "burnsev_1L",   group = "burn_severity", permx = "6e-4", ks-fire-mode = "burn_severity", ks-fire-severity = "0.6", ks-fire-ul = "6e-4" },
+  { name = "burnsev_2L",   group = "burn_severity", permx = "6e-4", permx-bottom = "1e-5", ks-layer-depth = "0.5", ks-fire-mode = "burn_severity", ks-fire-severity = "0.6", ks-fire-ul = "6e-4" },
+]
