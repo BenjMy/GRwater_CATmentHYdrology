@@ -150,3 +150,14 @@ variants = [
   { name = "burnsev_1L",   group = "burn_severity", permx = "6e-4", ks-fire-mode = "burn_severity", ks-fire-severity = "0.6", ks-fire-ul = "6e-4" },
   { name = "burnsev_2L",   group = "burn_severity", permx = "6e-4", permx-bottom = "1e-5", ks-layer-depth = "0.5", ks-fire-mode = "burn_severity", ks-fire-severity = "0.6", ks-fire-ul = "6e-4" },
 ]
+
+# ── hyp7: rain through the irrigation file (withIrr sources) ────────────────────
+# Same options as hyp4 SW_wet; only the CATHY sources and the way rain enters change
+# (pipeline_backend.py). The withIrr sources are used unmodified. Needs pyCATHY
+# feat/withIrr-on-main, which also runs the net_forcing reference.
+[hyp7_withIrr]
+description = "Rain - ETp in ATMBC vs ETp in ATMBC and rain in the irrigation file (withIrr sources)"
+variants = [
+  { name = "net_forcing",  group = "scf_lai",  cathy-backend = "scf_lai" },
+  { name = "withIrr_rain", group = "with_irr", cathy-backend = "with_irr" },
+]

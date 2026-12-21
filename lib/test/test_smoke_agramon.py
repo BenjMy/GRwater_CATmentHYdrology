@@ -788,18 +788,53 @@ def test_forcing_providers():
 
 def test_cathy_backend():
     import types
+    import tempfile
     import pipeline_backend as B
     b = B.get_backend()
-    assert isinstance(b, B.ScfLaiBackend) and b.name == "scf_lai" and B.BACKENDS == ("scf_lai",)
+    assert isinstance(b, B.ScfLaiBackend) and b.name == "scf_lai" and B.BACKENDS == ("scf_lai", "with_irr")
     seen = {}
     simu = types.SimpleNamespace(run_processor=lambda **kw: seen.update(kw))
     b.run_month(simu, 1e-3, 100.0, 5.0)
     assert seen == {"IPRT1": 2, "DTMIN": 1e-3, "DTMAX": 100.0, "DELTAT": 5.0, "TRAFLAG": 0, "verbose": False}
-    for bad, exc in (("with_irr", NotImplementedError), ("nope", ValueError)):
-        try:
-            B.get_backend(bad); raise AssertionError(bad)
-        except exc:
-            pass
+    try:
+        B.get_backend("nope"); raise AssertionError("nope")
+    except ValueError:
+        pass
+    # with_irr: ATMBC = -ETp, rain in the irrigation file, lakes_map sized to the DEM
+    w = B.get_backend("with_irr")
+    got = {}
+    prepro = Path(tempfile.mkdtemp())
+    (prepro / "src").mkdir()
+    (prepro / "src" / "mpar.f90").write_text("read DN_threshold\n")
+    (prepro / "hap.in").write_text("ND = 1\nThreshold on the Strahler Stream Order = 0\nRivulet spacing =   2.000\n")
+    simu = types.SimpleNamespace(
+        DEM=np.array([[600.0, -9999.0]]), update_zone=lambda z: got.update(zone=z),
+        hapin={"M": 32, "N": 9}, _prepro_path=lambda name: str(prepro / name),
+        update_atmbc=lambda **kw: got.update(atmbc=kw),
+        update_irrigation_map=lambda **kw: got.update(irr=kw),
+        update_parm=lambda **kw: got.update(parm=kw),
+        update_dem_parameters=lambda **kw: got.update(dem=kw),
+        update_lakes_map=lambda a: got.update(lakes=a))
+    rain, etp = np.array([0.0, 3.0]), np.array([2.0, 1.0])
+    w.write_forcing(simu, [0, 86400], rain - etp, rain)
+    assert np.allclose(got["atmbc"]["netValue"], -etp) and np.allclose(got["irr"]["rates"], rain)
+    assert got["irr"]["irr_sw"] > 1 and got["irr"]["times"] == [0, 86400]
+    w.prepare_layers(simu, 5.0, 5.0)
+    assert got["dem"]["nstr"] == len(got["dem"]["zratio"]) == 15 and np.isclose(sum(got["dem"]["zratio"]), 1)
+    w.prepare_mesh(simu)
+    assert got["parm"]["ISIMGR"] == 2 and got["zone"].tolist() == [[1, 0]]
+    assert (prepro / "hap.in").read_text() == "ND = 1\nRivulet spacing = 0.500\n"
+    assert got["lakes"].shape == (32, 9) and not got["lakes"].any()
+    try:
+        w.write_forcing(simu, [0, 86400], rain - etp); raise AssertionError("rain is required")
+    except ValueError:
+        pass
+    # the default backend keeps the net forcing; the backend is part of a run's identity
+    b.write_forcing(simu, [0, 86400], rain - etp, rain)
+    assert np.allclose(got["atmbc"]["netValue"], rain - etp)
+    import runs_registry as REG
+    assert REG.param_hash({"cathy_backend": "scf_lai"}) == REG.param_hash({})
+    assert REG.param_hash({"cathy_backend": "with_irr"}) != REG.param_hash({})
     import sys, run_cathy_lai as A
     old = sys.argv; sys.argv = ["x", "--cathy-backend", "scf_lai"]
     try:

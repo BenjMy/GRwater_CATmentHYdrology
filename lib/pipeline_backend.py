@@ -1,21 +1,36 @@
 """
 pipeline_backend.py - CATHY build/run abstraction (REFACTORING.md 3.2)
 ======================================================================
-A ``CathyBackend`` knows how to create the pyCATHY project object and how to run
-one monthly processor call. Only the current behaviour is implemented
-(``scf_lai``: the SCF/psi-min + LAI-vegetation CATHY build, rain and ETp combined
-in ATMBC). A ``with_irr`` backend (rain through the irrigation file) is
-deliberately NOT implemented: the A/B test of 2026-11-15 (TO-DO.md 5.2,
-``lib/ab_withirr``) showed that the irrigation module adds to the same ATMPOT
-array, so it reproduces ATMBC=rain-ETp and does not remove the ETa artefact.
+A ``CathyBackend`` knows how to create the pyCATHY project, write one month of forcing,
+run the processor and read the actual ET.
+
+``scf_lai``   CATHY 1.0.0 sources (SCF / psi-min + LAI vegetation), ATMBC = rain - ETp.
+``with_irr``  unmodified CATHY_src_WithIrrigation sources, ATMBC = -ETp and rain through
+              ``other-dem/irrigation_map``. Needs the pyCATHY branch ``feat/withIrr-on-main``.
+
+The withIrr sources add the irrigation to ATMPOT before the root uptake is computed
+(atmone.f / atmnxt.f), so ``with_irr`` is expected to report the same net-of-rain ETa as
+``scf_lai`` (TO-DO.md 5.2); hyp7_withIrr checks it on Agramon.
 """
 from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import numpy as np
 
 from pipeline_log import get_logger
 
 log = get_logger(__name__)
 
-BACKENDS = ("scf_lai",)
+BACKENDS = ("scf_lai", "with_irr")
+IRR_SW_ALWAYS = 1.01      # irrigation applies where Sw < IRR_SW: above 1 = never withheld
+RIVULET_SPACING = 0.5      # m, value of the default sources' hap.in
+# Vertical mesh and solver options that the pipeline takes from the default sources' template
+# (CATHY_src_org ef54607). The withIrr template differs (9 layers over 6 m, no surface routing).
+DEFAULT_LAYERS = dict(nstr=15, base=3.0, zratio=[0.002, 0.004, 0.006, 0.008, 0.01, 0.01, 0.02, 0.02,
+                                                 0.05, 0.05, 0.1, 0.1, 0.2, 0.2, 0.22])
+DEFAULT_PARM = dict(ISIMGR=2, VELREC=0, TOLUNS=1e-4)
 
 
 class CathyBackend:
@@ -24,17 +39,15 @@ class CathyBackend:
     def create_simu(self, sim_dir):
         raise NotImplementedError
 
-    def run_month(self, simu, dtmin, dtmax, deltat):
-        raise NotImplementedError
+    def prepare_layers(self, simu, delta_x, delta_y):
+        """Vertical mesh, called before update_prepo_inputs (which sizes the arrays from it)."""
 
+    def prepare_mesh(self, simu):
+        """Extra prepro inputs, called between update_prepo_inputs and the mesh creation."""
 
-class ScfLaiBackend(CathyBackend):
-    """Current behaviour (moved verbatim from initialise_project / run_one_month)."""
-    name = "scf_lai"
-
-    def create_simu(self, sim_dir):
-        from pyCATHY import cathy_tools
-        return cathy_tools.CATHY(dirName=str(sim_dir))
+    def write_forcing(self, simu, t_month, net, rain=None):
+        """One month of forcing: ``net`` = rain - ETp and ``rain``, 1-D, m/s."""
+        simu.update_atmbc(HSPATM=1, IETO=1, time=t_month, netValue=net)
 
     def run_month(self, simu, dtmin, dtmax, deltat):
         simu.run_processor(
@@ -46,12 +59,69 @@ class ScfLaiBackend(CathyBackend):
             verbose=False,
         )
 
+    def read_et(self, simu):
+        """Actual ET table (time_sec, SURFACE NODE, X, Y, ACT. ETRA)."""
+        return simu.read_outputs("ET")
+
+
+class ScfLaiBackend(CathyBackend):
+    """Default sources, rain and ETp combined in ATMBC."""
+    name = "scf_lai"
+
+    def create_simu(self, sim_dir):
+        from pyCATHY import cathy_tools
+        return cathy_tools.CATHY(dirName=str(sim_dir))
+
+
+class WithIrrBackend(CathyBackend):
+    """withIrr sources, ETp in ATMBC and rain in the irrigation file."""
+    name = "with_irr"
+
+    def create_simu(self, sim_dir):
+        from pyCATHY import cathy_tools
+        if not hasattr(cathy_tools.CATHY, "update_irrigation_map"):
+            raise RuntimeError("--cathy-backend with_irr needs the pyCATHY branch "
+                               "feat/withIrr-on-main (no CATHY.update_irrigation_map here)")
+        return cathy_tools.CATHY(dirName=str(sim_dir), version="withIrr")
+
+    def prepare_layers(self, simu, delta_x, delta_y):
+        simu.update_dem_parameters(delta_x=delta_x, delta_y=delta_y, **DEFAULT_LAYERS)
+
+    def prepare_mesh(self, simu):
+        simu.update_parm(**DEFAULT_PARM)
+        # hap.in: (1) the shipped mpar.f90 does not read the Strahler line pyCATHY writes, and
+        # (2) the template's 2 m rivulet spacing does not divide the 5 m DEM cells. Either one stops
+        # the preprocessor, and the solver then silently uses the template's drainage maps.
+        hap = Path(simu._prepro_path("hap.in"))
+        lines = hap.read_text().splitlines(keepends=True)
+        if "strahler" not in (hap.parent / "src" / "mpar.f90").read_text(errors="ignore").lower():
+            lines = [ln for ln in lines if "strahler" not in ln.lower()]
+        lines = [f"Rivulet spacing = {RIVULET_SPACING:.3f}\n" if ln.lower().startswith("rivulet spacing")
+                 else ln for ln in lines]
+        hap.write_text("".join(lines))
+        # these sources count the catchment cells from the zone map (0 = outside), not from the DEM
+        dem = np.asarray(simu.DEM, dtype=float)
+        simu.update_zone(np.where(np.isfinite(dem) & (dem != -9999), 1, 0))
+        # the sources ship a 75 x 10 lakes_map; the solver crashes if it does not fit the DEM
+        simu.update_lakes_map(np.zeros((int(simu.hapin["M"]), int(simu.hapin["N"])), dtype=int))
+
+    def write_forcing(self, simu, t_month, net, rain=None):
+        if rain is None:
+            raise ValueError("with_irr needs rain and ETp separately (--forcing etp or etp_ts)")
+        net, rain = np.asarray(net, dtype=float), np.asarray(rain, dtype=float)
+        simu.update_atmbc(HSPATM=1, IETO=1, time=t_month, netValue=net - rain)
+        simu.update_irrigation_map(times=t_month, rates=rain, irr_sw=IRR_SW_ALWAYS, irr_flag=1)
+
+    def read_et(self, simu):
+        # these sources write the actual ET to unit 1178, which pyCATHY moves to output/detout_1178
+        from pyCATHY.importers import cathy_outputs
+        return cathy_outputs.read_fort777(
+            os.path.join(simu.workdir, simu.project_name, "output", "detout_1178"))
+
 
 def get_backend(name: str = "scf_lai") -> CathyBackend:
     if name == "scf_lai":
         return ScfLaiBackend()
     if name == "with_irr":
-        raise NotImplementedError(
-            "with_irr backend not implemented: the A/B test showed it does not remove the "
-            "ETa artefact (TO-DO.md 5.2). Use --eta-net-neg-mode gross instead.")
+        return WithIrrBackend()
     raise ValueError(f"unknown CATHY backend {name!r}; choose from {BACKENDS}")

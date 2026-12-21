@@ -347,6 +347,11 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
         mask &= df["lai_scenario"].fillna("observed").astype(str) == expected_scen
     elif expected_scen != "observed":
         mask &= False
+    expected_backend = o["cathy_backend"] or "scf_lai"
+    if "cathy_backend" in df.columns:         # rows without it are scf_lai runs
+        mask &= df["cathy_backend"].fillna("scf_lai").astype(str) == expected_backend
+    elif expected_backend != "scf_lai":
+        mask &= False
     expected_ks = _ks_key(cfg)
     if "ks_fire" in df.columns:
         mask &= df["ks_fire"].fillna("off").astype(str) == expected_ks

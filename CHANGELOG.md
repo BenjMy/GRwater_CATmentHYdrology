@@ -14,6 +14,12 @@ also get a DOI (§1 of the README).
 ## [Unreleased]
 
 ### Added
+- `--cathy-backend with_irr` (`pipeline_backend.WithIrrBackend`): unmodified CATHY_src_WithIrrigation sources,
+  ETp alone in ATMBC and rain through the irrigation file, spin-up included. Needs pyCATHY
+  `feat/withIrr-on-main`. Logged as `cathy_backend` (empty = `scf_lai`), part of the skip keys, folder tag
+  `withIrr`. The backend also aligns the withIrr template with the current setup (15 layers over 3 m, surface
+  routing on, solver tolerance) and with the DEM (`hap.in`, `lakes_map`, zone map).
+- `hyp7_withIrr` (`lib/hyp7_withIrr.py`, `hypotheses.toml`): `net_forcing` vs `withIrr_rain`, options as hyp4 SW_wet.
 - `hyp6_ks_fire` (`lib/hyp6_ks_fire.py`, `hypotheses.toml`): the synthetic Ks/LAI study on Agramon:
   constant-Ks controls vs LAI-, time- (Thomas 2021 rates 4.47 / 13.63 / 3.21) and burn-severity-driven Ks,
   1 and 2 layers (10 runs, anchors as hyp1 ksfire, spin-up from `[common]`). In `run_all_hypotheses.py`.

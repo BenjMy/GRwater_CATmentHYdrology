@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from pipeline_backend import get_backend
 from pipeline_config import N_VEG_CLASSES, feddes_params_from_args, zroot_factors_from_args
 from pipeline_forcing import subset_atmbc_for_month
 from pipeline_lai import (
@@ -55,6 +56,7 @@ def run_spinup(
     first_iteration: bool,
     outlet_node_id: int = None,
     md_log: "MarkdownLog | None" = None,
+    rain_flux: "np.ndarray | None" = None,
 ) -> tuple[bool, bool]:
     """
     Equilibrate the pressure-head field before the real simulation period
@@ -73,6 +75,8 @@ def run_spinup(
 
     Parameters
     ----------
+    rain_flux : ndarray, optional
+        Rain part of ``net_flux`` (same time axis, m/s), for backends that force rain separately.
     first_iteration : bool
         Whether the CATHY preprocessor has not yet been run. If True,
         the first spin-up run triggers it, and the returned value is
@@ -142,6 +146,7 @@ def run_spinup(
         md_log.table_header(["Cycle", "Month", "LAI mean", "LAI min–max",
                               "ψ outlet (m)", "Status"])
 
+    backend = get_backend(getattr(args, "cathy_backend", None) or "scf_lai")
     spinup_ran = False
     mesh_refreshed = False     # see note at the first update_ic below
     outlet_psi_by_cycle = []   # diagnostic: psi at outlet node, per cycle/month
@@ -153,7 +158,9 @@ def run_spinup(
             if t_month is None:
                 continue
 
-            simu.update_atmbc(HSPATM=1, IETO=1, time=t_month, netValue=nv_month)
+            rain_month = None if rain_flux is None else subset_atmbc_for_month(
+                t_atmbc, rain_flux, valid_times, spinup_year, month)[1]
+            backend.write_forcing(simu, t_month, nv_month, rain_month)
 
             df_atmbc_month = simu.read_inputs("atmbc")
             simu.update_parm(TIMPRTi=list(df_atmbc_month.time), IPRT=4, VTKF=2)
@@ -192,14 +199,7 @@ def run_spinup(
             # mismatched value of 10 on every iteration).
 
             try:
-                simu.run_processor(
-                    IPRT1=2,
-                    DTMIN=args.dtmin,
-                    DTMAX=args.dtmax,
-                    DELTAT=args.deltat,
-                    TRAFLAG=0,
-                    verbose=False,
-                )
+                backend.run_month(simu, args.dtmin, args.dtmax, args.deltat)
             except Exception as exc:
                 log.warning(f"  WARNING: spin-up run failed for "
                       f"{spinup_year}-{month:02d} ({exc}) — stopping spin-up early.")
