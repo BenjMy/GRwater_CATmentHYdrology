@@ -161,3 +161,32 @@ variants = [
   { name = "net_forcing",  group = "scf_lai",  cathy-backend = "scf_lai" },
   { name = "withIrr_rain", group = "with_irr", cathy-backend = "with_irr" },
 ]
+
+# ── hyp8: fixed float SCF (CATHY_SCF_LAI sources) ───────────────────────────────
+# SCF 0 and 1 are the controls on the same sources: the hyp2 runs used the default sources, which
+# write transpiration only as ACT. ETRA (0 at SCF 0). pmin = PCWLT (-150 m): a PMIN above the
+# wilting point lets a dry surface node inject water into the soil (CATHY_SCF_LAI, branch
+# validation/scf-pmin-study).
+[hyp8_SCF_fixed]
+description = "SCF 0/0.25/0.5/0.75/1 for all classes, SCF_variable sources, PMIN -150"
+[hyp8_SCF_fixed.base]
+cathy-backend = "scf_variable"
+pmin = "-150"
+[hyp8_SCF_fixed.grid]
+scf = ["0", "0.25", "0.5", "0.75", "1"]
+
+# ── hyp9: SCF recalculated from LAI each month ──────────────────────────────────
+# SCF = 1 - exp(-k LAI), mean of each LAI class, spin-up included. Same options as hyp8.
+[hyp9_SCF_lai]
+description = "SCF from the monthly LAI, k 0.5 and 0.3, plus the no-fire LAI control (k 0.5)"
+variants = [
+  { name = "lai_k0.5",        group = "observed LAI", scf-lai-k = "0.5", lai-scenario = "observed" },
+  { name = "lai_k0.3",        group = "observed LAI", scf-lai-k = "0.3", lai-scenario = "observed" },
+  { name = "lai_k0.5_nofire", group = "no-fire LAI", scf-lai-k = "0.5", lai-scenario = "nofire" },
+]
+[hyp9_SCF_lai.base]
+cathy-backend = "scf_variable"
+pmin = "-150"
+scf-mode = "lai"
+[hyp9_SCF_lai.validation]
+control_variant = "lai_k0.5_nofire"

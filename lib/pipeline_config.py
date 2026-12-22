@@ -233,6 +233,16 @@ def scf_type(raw: str) -> float:
     return val
 
 
+# --scf-mode: "fixed" = --scf everywhere; "lai" = SCF = 1 - exp(-k LAI), recalculated each month
+SCF_MODES = ("fixed", "lai")
+SCF_LAI_K_DEFAULT = 0.5       # CATHY_SCF_LAI README: k ~ 0.3-0.5 for clumped arid shrubs
+
+
+def scf_mode_key(mode: str = "fixed", k: float = SCF_LAI_K_DEFAULT) -> str:
+    """Run-identity string: 'fixed' or e.g. 'lai_k0.5'."""
+    return "fixed" if (mode or "fixed") == "fixed" else f"lai_k{float(k):g}"
+
+
 def scf_label_for(scf: float) -> str:
     """Human-readable label for a given SCF value, used in console/markdown
     logs. SCF=0/1 are named after pyCATHY's two approaches; anything in

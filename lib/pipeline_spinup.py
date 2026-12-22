@@ -18,6 +18,7 @@ from pipeline_backend import get_backend
 from pipeline_config import N_VEG_CLASSES, feddes_params_from_args, zroot_factors_from_args
 from pipeline_forcing import subset_atmbc_for_month
 from pipeline_lai import (
+    month_scf,
     iter_monthly_lai,
     lai_to_veg_map,
     smooth_veg_map,
@@ -129,7 +130,7 @@ def run_spinup(
     update_soil_for_active_zones(
         simu, active_zones, remap=remap,
         base_zroot=args.zroot, pmin=args.pmin,
-        scf=args.scf,
+        scf=month_scf(args, simu, lai0, veg_map),
         zroot_factors=zroot_factors_from_args(args),
         permx=args.permx,
         permx_bottom=getattr(args, "permx_bottom", None),

@@ -105,3 +105,15 @@ python hyp7_withIrr.py --dry-run
 python hyp7_withIrr.py
 ```
 Earlier synthetic test: B (withIrr) vs A (net forcing). Result (TO-DO log, 2026-11-15): B reproduces A, so it does not remove the ETa artefact.
+
+## E. Float and LAI-driven SCF (CATHY_SCF_LAI sources, `hyp8_SCF_fixed`, `hyp9_SCF_lai`)
+
+Works with pyCATHY `main`. The sources are downloaded at a fixed commit for each run.
+
+```bash
+cd lib
+python run_all_hypotheses.py --only hyp8_SCF_fixed hyp9_SCF_lai --dry-run
+python run_all_hypotheses.py --only hyp8_SCF_fixed hyp9_SCF_lai
+```
+A run is stable if every month finishes without missing values and `mb_error_pct` in `monthly_stats.csv` stays near 0.
+The default ETa patch sets `ACT. ETRA_patched` = ETp whenever ETp > rain, so compare SCF runs on the raw `ACT. ETRA`.
