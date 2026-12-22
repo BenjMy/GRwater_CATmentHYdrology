@@ -160,7 +160,8 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
                    ks_fire: str = None,
                    lai_thresholds: list = None,
                    lai_scenario: str = None,
-                   cathy_backend: str = None) -> int:
+                   cathy_backend: str = None,
+                   scf_mode: str = None) -> int:
     """Register parameters in the shared CSV log and return the sim_index.
 
     outlet_flux / bottom_flux / spinup / ic_* are recorded too (not just
@@ -196,6 +197,9 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
     rows logged before this column existed are observed-LAI runs.
 
     ``cathy_backend`` (pipeline_backend.BACKENDS); an empty value means "scf_lai".
+
+    ``scf_mode`` is "fixed" or e.g. "lai_k0.5" (pipeline_config.scf_mode_key; ``scf`` is then unused);
+    an empty value means "fixed".
     """
     params = {
         "start_year":   start_year,
@@ -232,6 +236,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
                               if lai_thresholds is not None else None),
         "lai_scenario":      lai_scenario,
         "cathy_backend":     cathy_backend,
+        "scf_mode":          scf_mode,
     }
     if uCATHY is not None:
         sim_index = uCATHY.log_simulation(log_path, params)

@@ -11,10 +11,19 @@ run the processor and read the actual ET.
 The withIrr sources add the irrigation to ATMPOT before the root uptake is computed
 (atmone.f / atmnxt.f), so ``with_irr`` is expected to report the same net-of-rain ETa as
 ``scf_lai`` (TO-DO.md 5.2); hyp7_withIrr checks it on Agramon.
+
+``scf_variable``  CATHY_SCF_LAI sources (pyCATHY version "SCF_variable"): SCF is one float per
+              vegetation class, root uptake skips a surface layer already at PMIN, and evaporation
+              and transpiration are both written. The ``scf_lai`` sources write transpiration only,
+              so their ACT. ETRA is 0 at SCF = 0. Forcing and template are those of ``scf_lai``.
 """
 from __future__ import annotations
 
 import os
+import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +32,12 @@ from pipeline_log import get_logger
 
 log = get_logger(__name__)
 
-BACKENDS = ("scf_lai", "with_irr")
+BACKENDS = ("scf_lai", "with_irr", "scf_variable")
+FOLDER_TAGS = {"with_irr": "withIrr", "scf_variable": "scfVar"}   # scenario folder name
+# scf_variable: sources pinned to a commit, so that all runs use the same code
+SCF_SRC_URL = "https://github.com/CATHY-Org/CATHY_SCF_LAI.git"
+SCF_SRC_COMMIT = "ca75d84604c190608df4882fb01789ff1576c896"
+PRJ_NAME = "my_cathy_prj"  # pyCATHY's default project name
 IRR_SW_ALWAYS = 1.01      # irrigation applies where Sw < IRR_SW: above 1 = never withheld
 RIVULET_SPACING = 0.5      # m, value of the default sources' hap.in
 # Vertical mesh and solver options that the pipeline takes from the default sources' template
@@ -62,6 +76,10 @@ class CathyBackend:
     def read_et(self, simu):
         """Actual ET table (time_sec, SURFACE NODE, X, Y, ACT. ETRA)."""
         return simu.read_outputs("ET")
+
+    def month_diagnostics(self, simu) -> dict:
+        """Extra columns of monthly_stats.csv for the month just run."""
+        return {}
 
 
 class ScfLaiBackend(CathyBackend):
@@ -119,9 +137,71 @@ class WithIrrBackend(CathyBackend):
             os.path.join(simu.workdir, simu.project_name, "output", "detout_1178"))
 
 
+def fetch_sources(dest: Path, url: str = SCF_SRC_URL, commit: str = SCF_SRC_COMMIT) -> None:
+    """Copy exactly ``commit`` of a CATHY source repository into ``dest``."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for cmd in (["init", "-q"], ["fetch", "-q", "--depth", "1", url, commit],
+                    ["checkout", "-q", "FETCH_HEAD"]):
+            subprocess.run(["git", *cmd], cwd=tmp, check=True)
+        shutil.copytree(tmp, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git*"))
+
+
+def silence_etran(path: Path) -> None:
+    """Comment out the per-node debug prints of etran.f (pyCATHY keeps the whole stdout in memory).
+    The message printed before a STOP is kept."""
+    text = path.read_text(errors="surrogateescape")
+    text, n = re.subn(r"^ {6,}write\(6,\*\) '(?:I|ZROOT)=.*\n(?: {5}[^ \n].*\n)*",
+                      lambda m: "".join("C" + ln for ln in m.group(0).splitlines(keepends=True)),
+                      text, flags=re.M)
+    if n != 3:
+        raise RuntimeError(f"{path}: expected 3 debug prints, found {n} (sources changed?)")
+    path.write_text(text, errors="surrogateescape")
+
+
+class ScfVariableBackend(CathyBackend):
+    """CATHY_SCF_LAI sources: float SCF per vegetation class."""
+    name = "scf_variable"
+
+    def create_simu(self, sim_dir):
+        from pyCATHY import cathy_tools
+        prj = Path(sim_dir) / PRJ_NAME
+        if not (prj / "src").exists():     # otherwise pyCATHY clones the moving main branch
+            fetch_sources(prj)
+            silence_etran(prj / "src" / "etran.f")
+        return cathy_tools.CATHY(dirName=str(sim_dir), prj_name=PRJ_NAME, version="SCF_variable")
+
+    def read_et(self, simu):
+        """ACT. ETRA = ACT. TRAN + ACT. EVAP. When rain exceeds ETp these sources report the net
+        infiltration as negative evaporation: it is set to 0."""
+        df = simu.read_outputs("ET").copy()
+        missing = {"ACT. TRAN", "ACT. EVAP"} - set(df.columns)
+        if missing:
+            raise RuntimeError(f"fort.777 has no {sorted(missing)}: not the SCF_variable sources")
+        df["ACT. EVAP"] = df["ACT. EVAP"].clip(lower=0)
+        df["ACT. ETRA"] = df["ACT. TRAN"] + df["ACT. EVAP"]
+        return df
+
+    def month_diagnostics(self, simu) -> dict:
+        prj = Path(simu.workdir) / simu.project_name
+        return {"mb_error_pct": mass_balance_error_pct(prj / "output" / "mbeconv", prj / "fort.666")}
+
+
+def mass_balance_error_pct(mbeconv: Path, rwu: Path) -> float:
+    """Water-balance error at the end of a CATHY run, % of the initial volume. ``mbeconv`` leaves out
+    the root uptake, so the uptake (``fort.666``: time, total rate) is subtracted from its error."""
+    with open(mbeconv) as fh:
+        v0 = float(fh.readline().split("=")[1])
+    mb = np.loadtxt(mbeconv, ndmin=2)
+    up = np.loadtxt(rwu, usecols=(0, 1), ndmin=2)
+    uptake = float(np.sum(np.diff(up[:, 0], prepend=0.0) * up[:, 1]))
+    return 100 * (float(mb[-1, -2]) - uptake) / v0
+
+
 def get_backend(name: str = "scf_lai") -> CathyBackend:
     if name == "scf_lai":
         return ScfLaiBackend()
     if name == "with_irr":
         return WithIrrBackend()
+    if name == "scf_variable":
+        return ScfVariableBackend()
     raise ValueError(f"unknown CATHY backend {name!r}; choose from {BACKENDS}")

@@ -97,11 +97,14 @@ from pipeline_config import (
     NATIVE_CRS,
     PathET,
     SCF_DEFAULT,
+    SCF_LAI_K_DEFAULT,
+    SCF_MODES,
     TARGET_CRS,
     ZROOT_FACTORS,
     etp_path,
     rain_path,
     scf_label_for,
+    scf_mode_key,
     feddes_params_from_args,
     scf_type,
     zroot_factors_from_args,
@@ -118,7 +121,7 @@ from pipeline_mesh import (  # noqa: F401  (moved, REFACTORING 2.3)
 )
 from pipeline_diagnostics import save_forcing_diagnostics  # noqa: F401  (moved, REFACTORING 2.6)
 from pipeline_spinup import pick_default_spinup_year, run_spinup  # noqa: F401  (moved, 2.5)
-from pipeline_backend import get_backend, BACKENDS
+from pipeline_backend import get_backend, BACKENDS, FOLDER_TAGS
 from pipeline_checkpoint import Checkpoint
 from pipeline_forcing import (
     EtpGridProvider,
@@ -138,10 +141,12 @@ from pipeline_lai import (
     lai_scenario_key,
     nofire_lai,
     lai_to_veg_map,
+    catchment_mask,
+    month_scf,
     smooth_veg_map,
     update_soil_for_active_zones,
 )
-from pipeline_outputs import save_combined_outputs
+from pipeline_outputs import save_combined_outputs, save_scf_maps
 from runs_log import MarkdownLog, build_scenario_dirname, log_simulation
 from pipeline_log import get_logger, setup_logging
 from runs_registry import _git_commit, fail_last_started, finish_run, safe as registry_safe
@@ -173,6 +178,12 @@ def _parse_args() -> argparse.Namespace:
                           "all transpiration, the usual assumption), 0 = "
                           "PMIN-threshold approach (sparse/arid cover, bare "
                           "soil + plants). Values in between blend the two.")
+    sim.add_argument("--scf-mode", choices=SCF_MODES, default="fixed",
+                     help="fixed = --scf for every class and month; lai = SCF = 1 - exp(-k LAI), "
+                          "recalculated every month (mean of each LAI class; --scf is then unused). "
+                          "lai needs --cathy-backend scf_variable")
+    sim.add_argument("--scf-lai-k", type=float, default=SCF_LAI_K_DEFAULT, metavar="K",
+                     help="Extinction coefficient k of --scf-mode lai")
     sim.add_argument("--log-file",
                      default="simulation_log_withETp_withLAI.csv",
                      metavar="PATH",
@@ -392,7 +403,9 @@ def _parse_args() -> argparse.Namespace:
     dem.add_argument("--cathy-backend", choices=BACKENDS, default="scf_lai",
                      help="CATHY sources and forcing: scf_lai = default sources, ATMBC = rain - ETp; "
                           "with_irr = withIrr sources, ATMBC = -ETp and rain through the irrigation "
-                          "file (needs pyCATHY feat/withIrr-on-main and an ETp forcing)")
+                          "file (needs pyCATHY feat/withIrr-on-main and an ETp forcing); "
+                          "scf_variable = CATHY_SCF_LAI sources, float SCF per vegetation class, "
+                          "ATMBC = rain - ETp")
     dem.add_argument("--mesh-props", action="store_true",
                      help="Each month, write soil (PERMX, POROS, ...) and root "
                           "(ZROOT, root_zone, root_beta) node properties onto the "
@@ -452,6 +465,10 @@ def _parse_args() -> argparse.Namespace:
         args.lai_thresholds = check_lai_thresholds(args.lai_thresholds)
     except ValueError as exc:
         p.error(f"--lai-thresholds: {exc}")
+    if args.scf_mode == "lai" and args.cathy_backend != "scf_variable":
+        p.error("--scf-mode lai needs --cathy-backend scf_variable")
+    if args.scf_lai_k <= 0:
+        p.error("--scf-lai-k must be positive")
     return args
 
 
@@ -533,7 +550,8 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
     # updates, CSV log, markdown log) so it can never drift between call
     # sites.
     scf = args.scf
-    scf_label = scf_label_for(scf)
+    scf_label = (scf_label_for(scf) if args.scf_mode == "fixed"
+                 else f"1 - exp(-{args.scf_lai_k:g} LAI), monthly")
 
     # Feddes (FP_map) parameters are resolved once here too, same reasoning
     # as SCF above — --feddes-crop's literature lookup vs. explicit
@@ -656,6 +674,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         lai_thresholds=args.lai_thresholds,
         lai_scenario=lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
         cathy_backend=args.cathy_backend,
+        scf_mode=scf_mode_key(args.scf_mode, args.scf_lai_k),
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -670,7 +689,10 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
              f"-fid{etp_ts_fid}" if fm.use_etp_ts else ""),
             ks_tag(args),
             ("" if args.lai_scenario == "observed" else f"lai-{args.lai_scenario}"),
-            ("" if args.cathy_backend == "scf_lai" else "withIrr")) if t),
+            FOLDER_TAGS.get(args.cathy_backend, ""),
+            (f"scf-{scf_mode_key(args.scf_mode, args.scf_lai_k).replace('_', '-')}"
+             if args.scf_mode != "fixed" else
+             f"scf-{args.scf:g}" if args.cathy_backend == "scf_variable" else "")) if t),
     )
 
     # ── Markdown run log ───────────────────────────────────────
@@ -1357,13 +1379,14 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
     active_zones = set(int(z) for z in veg_valid)
     lai_updated  = (active_zones != active_zones_prev)
     # if lai_updated:
+    scf_month = month_scf(args, simu, lai_2d, veg_map)           # float, or one value per class
     permx_month = ks_for_month(ks_cfg, dt, lai_2d, args.permx)   # m/s, recorded in monthly_stats.csv
     update_soil_for_active_zones(simu,
                                  active_zones,
                                  remap=remap,
                                  base_zroot=args.zroot,
                                  pmin=args.pmin,
-                                 scf=args.scf,
+                                 scf=scf_month,
                                  zroot_factors=zroot_factors_from_args(args),
                                  permx=permx_month,
                                  permx_bottom=args.permx_bottom,
@@ -1460,6 +1483,14 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
     month_stats = {"month": f"{dt:%Y-%m}"}
     if permx_month is not None:
         month_stats["permx_mm_hr"] = float(permx_month) * 3.6e6
+    if np.ndim(scf_month):
+        month_stats.update({f"scf_class{i}": v for i, v in enumerate(scf_month, start=1)})
+        month_stats["scf_mean"] = float(np.asarray(scf_month)[
+            veg_map[catchment_mask(simu)].astype(int) - 1].mean())
+    try:
+        month_stats.update(backend.month_diagnostics(simu))
+    except Exception as exc:
+        log.warning(f"  Warning: no solver diagnostics for {dt:%Y-%m} ({exc})")
     monthly_out = monthly_dir if args.save_monthly else None
 
     # 12.8  PSI — check solver actually progressed; keep last known state if not
@@ -1658,6 +1689,7 @@ def run_monthly_loop(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
     )
     log.info(f"veg_map_history saved → {out_dir / 'veg_map_history.pkl'}")
 
+    save_scf_maps(stats_records, veg_map_history, out_dir)
     save_run_figures(stats_records, args, scenario_dirname, out_dir)
     if et_records:
         log.info(f"ET saved → {out_dir / 'et_output.nc'}")

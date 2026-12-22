@@ -237,6 +237,7 @@ giving "'ic' has length N but the mesh has M points"), and the main script works
 - [x] ✅ Outlet/bottom flux BCs, IC modes, spin-up cycles
 - [x] ✅ Three forcing modes (`era5` deprecated, `etp`, `etp_ts` wet/dry)
 - [x] ✅ ETa net-forcing artefact floor (temporary patch)
+- [ ] 🟡 Run `hyp8_SCF_fixed` and `hyp9_SCF_lai` on Agramon (float SCF, CATHY_SCF_LAI sources). The hyp2 runs at SCF 0 report ETa = 0 because the default sources write transpiration only
 - [ ] 🟡 Run `hyp7_withIrr` on Agramon (unmodified withIrr, Ben's choice 2026-12-21; 90-day synthetic test gave the same ETa as the net forcing, 224.9 mm). Rain via irrigation file with `withIrr` + A/B test (§5.2): source reading suggests it will NOT separate rain from ETp (irrigation is added to the same `ATMPOT`); see the finding in §5.2, decision needed
 - [x] ✅ Self-describing scenario folders, skip-if-done, markdown + CSV run logs, batch runner
 - [x] ✅ Comparison against EO-EB ETa and treatments CSV; `etp_output.nc` + Camporese Fig. 8
