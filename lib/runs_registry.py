@@ -76,7 +76,7 @@ def param_hash(params) -> str:
     Legacy rows are normalised the way the pipeline reads them: empty forcing_mode means "etp",
     empty ks_fire means "off", empty lai_thresholds means the legacy "1,1.5,2,2.5", empty lai_scenario
     means "observed", and etp_ts_*
-    only count for "etp_ts" runs.
+    only count for "etp_ts" runs. cathy_backend counts only when it is not "scf_lai".
     """
     p = {c: _norm(params.get(c)) for c in IDENTITY_COLS}
     p["forcing_mode"] = p["forcing_mode"] or "etp"
@@ -86,6 +86,9 @@ def param_hash(params) -> str:
     if p["forcing_mode"] != "etp_ts":
         p["etp_ts_column"] = p["etp_ts_feature_id"] = ""
     text = "|".join(f"{c}={p[c]}" for c in IDENTITY_COLS)
+    backend = _norm(params.get("cathy_backend")) or "scf_lai"
+    if backend != "scf_lai":             # appended only then, so existing hashes stay valid
+        text += f"|cathy_backend={backend}"
     return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 

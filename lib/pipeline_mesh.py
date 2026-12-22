@@ -268,8 +268,10 @@ def smooth_dem(raster_DEM_masked: np.ndarray, sigma: float) -> np.ndarray:
 def setup_dem(simu, raster_DEM_masked: np.ndarray,
               xllcorner: float, yllcorner: float,
               delta_x: float, delta_y: float,
-              show: bool = False) -> None:
+              show: bool = False, backend: str = "scf_lai") -> None:
     """Feed DEM into CATHY preprocessing inputs and optionally show 3-D terrain."""
+    from pipeline_backend import get_backend
+    get_backend(backend).prepare_layers(simu, delta_x, delta_y)
     simu.update_prepo_inputs(
         xllcorner=xllcorner,
         yllcorner=yllcorner,
@@ -279,6 +281,7 @@ def setup_dem(simu, raster_DEM_masked: np.ndarray,
         ivert=1,
         #base=30,
     )
+    get_backend(backend).prepare_mesh(simu)
     if show:
         fig = plt.figure(figsize=(10, 6))
         ax  = plt.axes(projection="3d")

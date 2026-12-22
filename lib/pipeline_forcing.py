@@ -336,6 +336,7 @@ class Forcing:
     t_atmbc: Any
     valid_times: Any
     n_surf: Optional[int] = None
+    rain_flux: Optional[np.ndarray] = None   # (T,), spatial-mean rain in m/s (None in ERA5 mode)
 
     def __post_init__(self):
         T = len(self.t_atmbc)

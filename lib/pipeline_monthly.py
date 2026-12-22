@@ -58,11 +58,11 @@ def read_sw_month(simu, dt, sw_records, month_stats, monthly_dir):
 
 def read_et_month(simu, dt, et_records, month_stats, monthly_dir, md_log, *,
                   use_etp, t_month, ETp_nodes, rain_nodes, idx_month,
-                  eta_net_neg_mode):
+                  eta_net_neg_mode, read_et=None):
     """Step 12.10: actual ET (with the net-forcing artefact floor in ETp mode)."""
     df_et = None
     try:
-        df_et = simu.read_outputs("ET").copy()
+        df_et = (read_et(simu) if read_et else simu.read_outputs("ET")).copy()
         df_et = add_datetime_col(df_et, dt)
 
         # FIX: floor the net-forcing ETa artefact at ETp for this month

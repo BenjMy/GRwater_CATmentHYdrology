@@ -390,7 +390,9 @@ def _parse_args() -> argparse.Namespace:
     lg.add_argument("--log-to-file", default=None, metavar="PATH",
                     help="Also write timestamped log records to this file")
     dem.add_argument("--cathy-backend", choices=BACKENDS, default="scf_lai",
-                     help="CATHY build/run backend (REFACTORING 3.2); only scf_lai exists")
+                     help="CATHY sources and forcing: scf_lai = default sources, ATMBC = rain - ETp; "
+                          "with_irr = withIrr sources, ATMBC = -ETp and rain through the irrigation "
+                          "file (needs pyCATHY feat/withIrr-on-main and an ETp forcing)")
     dem.add_argument("--mesh-props", action="store_true",
                      help="Each month, write soil (PERMX, POROS, ...) and root "
                           "(ZROOT, root_zone, root_beta) node properties onto the "
@@ -653,6 +655,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         ks_fire=ks_key(args),
         lai_thresholds=args.lai_thresholds,
         lai_scenario=lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
+        cathy_backend=args.cathy_backend,
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -666,7 +669,8 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             (f"forcing-etpts-{args.etp_ts_column.removeprefix('ET_0_')}"
              f"-fid{etp_ts_fid}" if fm.use_etp_ts else ""),
             ks_tag(args),
-            ("" if args.lai_scenario == "observed" else f"lai-{args.lai_scenario}")) if t),
+            ("" if args.lai_scenario == "observed" else f"lai-{args.lai_scenario}"),
+            ("" if args.cathy_backend == "scf_lai" else "withIrr")) if t),
     )
 
     # ── Markdown run log ───────────────────────────────────────
@@ -699,6 +703,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             ",".join(f"{v:g}" for v in args.zroot_factors),
         "LAI class thresholds (m2 m-2)": lai_thresholds_key(args.lai_thresholds),
         "LAI scenario": lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
+        "CATHY backend": args.cathy_backend,
         "PERMX / Ks override": (
             "pyCATHY default" if args.permx is None
             else f"PERMX={args.permx:.3e} m/s, PERMY ratio={args.permy_ratio}, "
@@ -829,7 +834,7 @@ def setup_mesh_and_dem(args: argparse.Namespace, inp: RunInputs) -> MeshSetup:
     setup_dem(simu, raster_DEM_masked,
               xllcorner=xllcorner, yllcorner=yllcorner,
               delta_x=res_x, delta_y=res_y,
-              show=show_plots)
+              show=show_plots, backend=args.cathy_backend)
 
     # ── 8. Preprocessor + grid dims ───────────────────────────
     log.info("\n[7/9] Running CATHY preprocessor …")
@@ -868,6 +873,7 @@ class AtmbcSetup:
     ETp_nodes = property(lambda self: self.forcing.ETp_nodes)
     rain_nodes = property(lambda self: self.forcing.rain_nodes)
     net_flux = property(lambda self: self.forcing.net_flux)
+    rain_flux = property(lambda self: self.forcing.rain_flux)
     t_atmbc = property(lambda self: self.forcing.t_atmbc)
     valid_times = property(lambda self: self.forcing.valid_times)
 
@@ -1020,7 +1026,8 @@ def build_atmbc(args: argparse.Namespace, inp: RunInputs,
         ds_mesh=ds_mesh,
         forcing=Forcing(
             ETp_nodes=ETp_nodes, rain_nodes=rain_nodes, net_flux=net_flux,
-            t_atmbc=t_atmbc, valid_times=valid_times, n_surf=n_surf),
+            t_atmbc=t_atmbc, valid_times=valid_times, n_surf=n_surf,
+            rain_flux=None if rain_nodes is None else rain_nodes.mean(axis=1)),
     )
 
 
@@ -1168,6 +1175,7 @@ def configure_model(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
             first_iteration=first_iteration,
             outlet_node_id=outlet_node_id,
             md_log=md_log,
+            rain_flux=atm.rain_flux,
             ckpt=ckpt,
         )
     else:
@@ -1382,11 +1390,10 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
         st.active_zones_prev = active_zones_prev
         return False
 
-    simu.update_atmbc(HSPATM=1,
-                      IETO=1,
-                      time=t_month,
-                      netValue=nv_month
-                      )
+    backend = get_backend(getattr(args, "cathy_backend", "scf_lai"))
+    rain_month = None if atm.rain_flux is None else subset_atmbc_for_month(
+        t_atmbc, atm.rain_flux, valid_times, dt.year, dt.month)[1]
+    backend.write_forcing(simu, t_month, nv_month, rain_month)
 
     # Indices into ETp_nodes/rain_nodes' time axis for this month —
     # needed by both the ETa artefact floor (12.10) and the sanity
@@ -1448,8 +1455,7 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
     # MAXVEG already fixed to N_VEG_CLASSES once before the loop; no
     # need to re-set it (to a mismatched value of 10) every month.
 
-    get_backend(getattr(args, "cathy_backend", "scf_lai")).run_month(
-        simu, args.dtmin, args.dtmax, args.deltat)
+    backend.run_month(simu, args.dtmin, args.dtmax, args.deltat)
 
     month_stats = {"month": f"{dt:%Y-%m}"}
     if permx_month is not None:
@@ -1466,7 +1472,7 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
     df_et = read_et_month(simu, dt, et_records, month_stats, monthly_out, md_log,
                           use_etp=fm.use_etp, t_month=t_month, ETp_nodes=ETp_nodes,
                           rain_nodes=rain_nodes, idx_month=idx_month,
-                          eta_net_neg_mode=args.eta_net_neg_mode)
+                          eta_net_neg_mode=args.eta_net_neg_mode, read_et=backend.read_et)
 
     # 12.11  Recharge
     df_rec = read_recharge_month(simu, dt, all_recharge_recs, month_stats, monthly_out)

@@ -96,12 +96,14 @@ python scenario.py --root <OUT_ROOT> --compare-only
 Output `<OUT_ROOT>/_comparison/`: `fig_cmp_*.png` (incl. `fig_cmp_eta_variants.png`: net / raw / gross ETa), `summary_*.csv`.
 Extra scenarios (severity, Ks anchors, recovery rate, vegetation speed, topsoil, wet IC): `python scenario.py --config scenarios.toml --list` (file in `synthetic_LAI_Ks/`).
 
-## D. Rain-via-irrigation A/B test (withIrr build)
+## D. Rain through the irrigation file (withIrr sources, `hyp7_withIrr`)
+
+Needs the pyCATHY branch `feat/withIrr-on-main` (use a separate environment if the other runs use `main`).
 
 ```bash
-cd lib/ab_withirr
-PYTHONPATH=<PATH_TO_WITHIRR_CHECKOUT> python run_ab.py A <OUT>/A
-PYTHONPATH=<PATH_TO_WITHIRR_CHECKOUT> python run_ab.py B <OUT>/B
-python compare_ab.py <OUT>/A <OUT>/B
+pip install "git+https://github.com/BenjMy/pycathy_wrapper@feat/withIrr-on-main"
+cd lib
+python hyp7_withIrr.py --dry-run
+python hyp7_withIrr.py
 ```
-Result (TO-DO log, 2026-11-15): B reproduces A, so it does not remove the ETa artefact.
+Earlier synthetic test: B (withIrr) vs A (net forcing). Result (TO-DO log, 2026-11-15): B reproduces A, so it does not remove the ETa artefact.

@@ -14,6 +14,12 @@ also get a DOI (§1 of the README).
 ## [Unreleased]
 
 ### Added
+- `--cathy-backend with_irr` (`pipeline_backend.WithIrrBackend`): unmodified CATHY_src_WithIrrigation sources,
+  ETp alone in ATMBC and rain through the irrigation file, spin-up included. Needs pyCATHY
+  `feat/withIrr-on-main`. Logged as `cathy_backend` (empty = `scf_lai`), part of the skip keys, folder tag
+  `withIrr`. The backend also aligns the withIrr template with the current setup (15 layers over 3 m, surface
+  routing on, solver tolerance) and with the DEM (`hap.in`, `lakes_map`, zone map).
+- `hyp7_withIrr` (`lib/hyp7_withIrr.py`, `hypotheses.toml`): `net_forcing` vs `withIrr_rain`, options as hyp4 SW_wet.
 - Agramon driver: monthly save and resume (`lib/pipeline_checkpoint.py`). `run_cathy_lai.py` saves the state
   after every spin-up and simulated month in `<path2prj>/_checkpoints/<fingerprint>/`; relaunching with the same
   options and input files continues after the last saved month (new `sim_index`, complete outputs).
