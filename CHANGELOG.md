@@ -14,6 +14,10 @@ also get a DOI (§1 of the README).
 ## [Unreleased]
 
 ### Added
+- Agramon driver: monthly save and resume (`lib/pipeline_checkpoint.py`). `run_cathy_lai.py` saves the state
+  after every spin-up and simulated month in `<path2prj>/_checkpoints/<fingerprint>/`; relaunching with the same
+  options and input files continues after the last saved month (new `sim_index`, complete outputs).
+  Deleted when the run finishes; `--no-resume` starts from zero. Physics unchanged. Test: `test/test_checkpoint.py`.
 - `hyp6_ks_fire` (`lib/hyp6_ks_fire.py`, `hypotheses.toml`): the synthetic Ks/LAI study on Agramon:
   constant-Ks controls vs LAI-, time- (Thomas 2021 rates 4.47 / 13.63 / 3.21) and burn-severity-driven Ks,
   1 and 2 layers (10 runs, anchors as hyp1 ksfire, spin-up from `[common]`). In `run_all_hypotheses.py`.

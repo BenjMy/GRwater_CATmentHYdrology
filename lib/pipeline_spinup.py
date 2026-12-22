@@ -55,6 +55,7 @@ def run_spinup(
     first_iteration: bool,
     outlet_node_id: int = None,
     md_log: "MarkdownLog | None" = None,
+    ckpt=None,
 ) -> tuple[bool, bool]:
     """
     Equilibrate the pressure-head field before the real simulation period
@@ -87,6 +88,9 @@ def run_spinup(
         spin-up is drifting toward saturation because of closed
         boundaries, not equilibrating — the diagnostic this issue asked
         for.
+    ckpt : pipeline_checkpoint.Checkpoint, optional
+        Saves the state after every spin-up month and resumes after the last
+        saved one.
 
     Returns
     -------
@@ -145,8 +149,17 @@ def run_spinup(
     spinup_ran = False
     mesh_refreshed = False     # see note at the first update_ic below
     outlet_psi_by_cycle = []   # diagnostic: psi at outlet node, per cycle/month
+    done = (0, 0)              # (cycle, month) of the last spin-up month in the checkpoint
+    saved = ckpt.load_spinup() if ckpt is not None else None
+    if saved is not None:
+        done, outlet_psi_by_cycle, spinup_ran = saved[:2], saved[2], True
+        log.info(f"  Spin-up resumed after cycle {done[0]}, month {done[1]:02d}")
+        if md_log is not None:
+            md_log.bullet(f"Resumed from checkpoint after cycle {done[0]}, month {done[1]:02d}")
     for cycle in range(1, args.spinup_cycles + 1):
         for month in range(1, 13):
+            if (cycle, month) <= done:
+                continue
             t_month, nv_month = subset_atmbc_for_month(
                 t_atmbc, net_flux, valid_times, spinup_year, month
             )
@@ -181,8 +194,8 @@ def run_spinup(
                         if md_log is not None:
                             md_log.warn(f"Mesh refresh failed in spin-up: {exc}")
 
-                df_psi   = simu.read_outputs("psi").copy()
-                psi_ini  = df_psi.iloc[-1].values
+                psi_ini = (ckpt.warm_start_psi(simu) if ckpt is not None
+                           else simu.read_outputs("psi").copy().iloc[-1].values)
                 simu.update_ic(INDP=1, pressure_head_ini=psi_ini)
 
             log.info(f"  [spin-up {cycle}/{args.spinup_cycles}] "
@@ -231,6 +244,8 @@ def run_spinup(
                                    f"{np.nanmean(lai0):.3f}",
                                    f"{np.nanmin(lai0):.3f}–{np.nanmax(lai0):.3f}",
                                    psi_outlet_str, "✓ OK"])
+            if ckpt is not None:
+                ckpt.save_spinup(simu, cycle, month, outlet_psi_by_cycle)
 
     if outlet_psi_by_cycle:
         df_diag = pd.DataFrame(outlet_psi_by_cycle)

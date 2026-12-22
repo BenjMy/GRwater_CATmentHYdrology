@@ -37,6 +37,8 @@ python run_cathy_lai.py --forcing etp_ts --etp-ts-feature-id <FEATURE_ID> --dem-
 ```
 `--eta-net-neg-mode gross` is the recommended mode to expose water limitation (see TO-DO §5.2; decision pending).
 
+**Interrupted runs resume.** Relaunch the same command (or the same hypothesis / paper batch): the run continues after its last saved month, spin-up included. The state is in `<path2prj>/_checkpoints/` and is deleted when the run finishes. Changed options or input files start a new run; `--no-resume` forces a start from zero. With `--save-monthly`, the per-month files of the restored months stay in the interrupted run's folder.
+
 Each run writes in `<path2prj>/outputs/<scenario_dir>/`: `*_output.nc`, `monthly_stats.csv`, `run_summary.png`, `water_balance.png`, `simulation_log.md`. One row per run goes to `simulation_log_withETp_withLAI.csv` (`sim_index`).
 
 **Clean the log after deleting scenario folders** (drops the rows whose `scenario_<sim_index>_*` folder is gone; writes a `.bak-<date>` copy first)
