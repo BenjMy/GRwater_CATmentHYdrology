@@ -786,12 +786,113 @@ def test_forcing_providers():
         pass
 
 
+def test_scf_from_lai():
+    """SCF = 1 - exp(-k LAI), mean per class, catchment mean for classes without pixels."""
+    import types
+    import pipeline_lai as L
+    from pipeline_config import scf_mode_key
+    lai = np.array([[0.1, 0.2, 0.3], [0.7, np.nan, 0.9]])
+    veg = np.array([[1, 1, 2], [5, 1, 5]])
+    got = L.class_scf_from_lai(lai, veg, 0.5)
+    f = lambda v: 1 - np.exp(-0.5 * np.asarray(v))
+    assert np.isclose(got[0], f([0.1, 0.2]).mean()) and np.isclose(got[1], f(0.3))
+    assert np.allclose(got[2:4], f([0.1, 0.2, 0.3, 0.7, 0.9]).mean())      # no pixels: catchment mean
+    assert np.isclose(got[4], f([0.7, 0.9]).mean())
+    outside = np.array([[True, False, True], [True, True, True]])
+    assert np.isclose(L.class_scf_from_lai(lai, veg, 0.5, valid=outside)[0], f(0.1))
+    # a uniform LAI gives the matching fixed SCF; the mode picks a float or one value per class
+    simu = types.SimpleNamespace(DEM=np.array([[1.0, 1.0, 1.0], [1.0, 1.0, -9999.0]]))
+    args = types.SimpleNamespace(scf=0.25, scf_mode="fixed", scf_lai_k=0.5, lai_thresholds=None)
+    assert L.month_scf(args, simu, lai, veg) == 0.25
+    args.scf_mode = "lai"
+    per_class = L.month_scf(args, simu, np.full((2, 3), 0.3), np.full((2, 3), 2))
+    assert len(per_class) == 5 and np.allclose(per_class, f(0.3))
+    assert np.isclose(L.month_scf(args, simu, lai, veg)[4], f(0.7)), "cells outside the DEM are ignored"
+    assert scf_mode_key() == scf_mode_key("fixed", 0.3) == "fixed" and scf_mode_key("lai", 0.5) == "lai_k0.5"
+
+
+def test_scf_variable_backend():
+    import tempfile
+    import types
+    import pandas as pd
+    import pipeline_backend as B
+    import pipeline_lai as L
+    import runs_registry as REG
+    b = B.get_backend("scf_variable")
+    assert isinstance(b, B.ScfVariableBackend) and len(B.SCF_SRC_COMMIT) == 40
+    # rain day: negative evaporation = net infiltration, not ET
+    df = pd.DataFrame({"ACT. TRAN": [0.0, 1.0], "ACT. EVAP": [-8.0, 2.0], "ACT. ETRA": [-8.0, 3.0]})
+    et = b.read_et(types.SimpleNamespace(read_outputs=lambda name: df))
+    assert et["ACT. ETRA"].tolist() == [0.0, 3.0] and et["ACT. EVAP"].tolist() == [0.0, 2.0]
+    try:
+        b.read_et(types.SimpleNamespace(read_outputs=lambda name: df[["ACT. ETRA"]]))
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("output of other sources must be refused")
+    tmp = Path(tempfile.mkdtemp())
+    src = tmp / "etran.f"
+    keep = "               write(6,*)'DECREASE ZROOT, TOO CLOSE TO THE BOTTOM'\n               stop\n"
+    src.write_text("         write(6,*) 'I=',I,' VEG_TYPE=',VEG_TYPE(I)\n         write(6,*) 'ZROOT=',ZROOT(1)\n"
+                   + keep + "         write(6,*) 'I=',I,' OMG=',OMG(I),\n     &               ' PSI=',PSI(I)\n"
+                   "         BTRAN(I) = 0\n")
+    B.silence_etran(src)
+    live = [ln for ln in src.read_text().splitlines(keepends=True) if not ln.startswith("C")]
+    assert "".join(live) == keep + "         BTRAN(I) = 0\n"
+    # balance error: mbeconv leaves out the root uptake (0.5 m3 over 100 s here)
+    (tmp / "mbeconv").write_text("#INITIAL VOLUME OF WATER IN THE SUBSURFACE =   1.0E+02\n#h\n"
+                                 "1 50. 0.3 0.3\n2 100. 0.6 0.6\n")
+    (tmp / "fort.666").write_text("50.0 0.005\n100.0 0.005\n")
+    assert np.isclose(B.mass_balance_error_pct(tmp / "mbeconv", tmp / "fort.666"), 0.1)
+    # the soil file is checked: 3 header lines, 2 Feddes rows, 2 SCF
+    (tmp / "p" / "input").mkdir(parents=True)
+    (tmp / "p" / "input" / "soil").write_text("-150 PMIN\n0 IPEAT\n0.4 0.2 CBETA0\n0 1\n0 2\n2.5e-01\n5.0e-01\n0 IVGHU\n")
+    simu = types.SimpleNamespace(workdir=str(tmp), project_name="p", input_dirname="input")
+    L.check_soil_scf(simu, [0.25, 0.5])
+    try:
+        L.check_soil_scf(simu, [1.0, 1.0])
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("a wrong SCF in the soil file must stop the run")
+    # identity: sources and SCF mode change the hash, defaults keep the old one
+    h = REG.param_hash
+    assert h({"scf_mode": "fixed"}) == h({})
+    assert len({h({}), h({"cathy_backend": "scf_variable"}),
+                h({"cathy_backend": "scf_variable", "scf_mode": "lai_k0.5"}),
+                h({"cathy_backend": "scf_variable", "scf_mode": "lai_k0.3"})}) == 4
+    cfg = SR.parse_args("--dem-plot 3 --scf-mode lai --scf-lai-k 0.3 --cathy-backend scf_variable".split())
+    c = SR.driver_command(cfg, SR.expand_runs(cfg)[0])
+    assert c[c.index("--scf-mode") + 1] == "lai" and "--scf-lai-k=0.3" in c
+    try:
+        SR.parse_args(["--scf-mode", "lai"])
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("LAI-driven SCF needs the scf_variable sources")
+
+
+def test_scf_maps():
+    import tempfile
+    from datetime import datetime as dt_
+    import xarray as xr
+    from pipeline_outputs import save_scf_maps
+    tmp = Path(tempfile.mkdtemp())
+    veg = {dt_(2020, 6, 1): np.array([[1, 2]]), dt_(2020, 7, 1): np.array([[2, 2]])}
+    save_scf_maps([{"month": "2020-06"}], veg, tmp)
+    assert not (tmp / "scf_output.nc").exists(), "fixed SCF: no map"
+    save_scf_maps([{"month": "2020-06", "scf_class1": 0.1, "scf_class2": 0.2},
+                   {"month": "2020-07", "scf_class1": 0.05, "scf_class2": 0.15}], veg, tmp)
+    with xr.open_dataarray(tmp / "scf_output.nc") as da:
+        assert np.allclose(da.values, [[[0.1, 0.2]], [[0.15, 0.15]]])
+
+
 def test_cathy_backend():
     import types
     import tempfile
     import pipeline_backend as B
     b = B.get_backend()
-    assert isinstance(b, B.ScfLaiBackend) and b.name == "scf_lai" and B.BACKENDS == ("scf_lai", "with_irr")
+    assert isinstance(b, B.ScfLaiBackend) and b.name == "scf_lai" and B.BACKENDS == ("scf_lai", "with_irr", "scf_variable")
     seen = {}
     simu = types.SimpleNamespace(run_processor=lambda **kw: seen.update(kw))
     b.run_month(simu, 1e-3, 100.0, 5.0)

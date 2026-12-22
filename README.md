@@ -363,6 +363,8 @@ Each hypothesis is one Python file reading its table of `lib/hypotheses.toml`:
 | `hyp2_LAI_SCF.py` | SCF 0/1 (Feddes / PMIN threshold) x PMIN -15/-150/-1e35 | 6 |
 | `hyp3_ic.py` | initial pressure head / water-table depth, with/without spin-up | 9 |
 | `hyp4_SW.py` | ETp forcing: wet vs dry Shuttleworth-Wallace, satellite ETp | 3 |
+| `hyp8_SCF_fixed.py` | SCF 0/0.25/0.5/0.75/1 on the CATHY_SCF_LAI sources | 5 |
+| `hyp9_SCF_lai.py` | SCF = 1 - exp(-k LAI) recalculated monthly, plus a no-fire LAI control | 3 |
 
 ```bash
 python run_all_hypotheses.py --dry-run          # list every run + variant-matrix figure, runs nothing

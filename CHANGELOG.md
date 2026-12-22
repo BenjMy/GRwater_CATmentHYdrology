@@ -14,6 +14,15 @@ also get a DOI (§1 of the README).
 ## [Unreleased]
 
 ### Added
+- `--cathy-backend scf_variable` (`pipeline_backend.ScfVariableBackend`): CATHY_SCF_LAI sources (pyCATHY version
+  `SCF_variable`), pinned to commit `ca75d84`. `--scf` goes into the vegetation table (one SCF per class) and is
+  checked in the soil file. `et_output.nc` holds `ACT. TRAN`, `ACT. EVAP` and their sum `ACT. ETRA`; negative
+  evaporation (net infiltration on rain days) is set to 0. The per-node debug prints of `etran.f` are removed at
+  setup. `monthly_stats.csv` gets `mb_error_pct`, the CATHY water-balance error with root uptake included.
+- `--scf-mode lai --scf-lai-k K`: SCF = 1 - exp(-K LAI), recalculated every month (mean of each LAI class),
+  the spin-up uses the first month (its vegetation is static). Writes `scf_output.nc` and `scf_class1..5` / `scf_mean` in `monthly_stats.csv`. Logged as
+  `scf_mode` (empty = `fixed`; the `SCF` column is then unused), part of the run identity and the skip check.
+- `hyp8_SCF_fixed` (SCF 0/0.25/0.5/0.75/1) and `hyp9_SCF_lai` (k 0.5, k 0.3, no-fire LAI control), PMIN -150 m.
 - `--cathy-backend with_irr` (`pipeline_backend.WithIrrBackend`): unmodified CATHY_src_WithIrrigation sources,
   ETp alone in ATMBC and rain through the irrigation file, spin-up included. Needs pyCATHY
   `feat/withIrr-on-main`. Logged as `cathy_backend` (empty = `scf_lai`), part of the skip keys, folder tag

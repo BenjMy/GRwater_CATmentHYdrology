@@ -7,6 +7,7 @@ Moved verbatim out of run_cathy_lai.py (REFACTORING.md, step 2.1).
 """
 
 import argparse
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -118,13 +119,60 @@ def _apply_two_layer_ks(simu, df_spp, ks_top, ks_bottom, top_depth, permy_ratio,
     return df_spp, label
 
 
+def scf_from_lai(lai, k: float):
+    """Vegetation cover fraction from LAI (Beer-Lambert): SCF = 1 - exp(-k LAI)."""
+    return 1.0 - np.exp(-k * np.clip(lai, 0.0, None))
+
+
+def class_scf_from_lai(lai_2d, veg_map, k: float, valid=None) -> list[float]:
+    """
+    SCF of each vegetation class (1..N_VEG_CLASSES) for one month: mean of ``scf_from_lai`` over the
+    pixels of the class (``valid``: optional mask of the catchment). A class without pixels gets the
+    catchment mean of the month: pyCATHY writes a 2x2 patch of every missing class into the map (to
+    keep 5 classes), and CATHY averages the map at the nodes, so these classes do transpire.
+    """
+    lai_2d = np.asarray(lai_2d, dtype=float)
+    ok = np.isfinite(lai_2d) if valid is None else np.isfinite(lai_2d) & valid
+    if not ok.any():
+        raise ValueError("no finite LAI in the catchment, cannot derive SCF")
+    mean = float(np.mean(scf_from_lai(lai_2d[ok], k)))
+    out = []
+    for c in range(1, N_VEG_CLASSES + 1):
+        lai = lai_2d[ok & (np.asarray(veg_map) == c)]
+        out.append(float(np.mean(scf_from_lai(lai, k))) if lai.size else mean)
+    return out
+
+
+def catchment_mask(simu) -> np.ndarray:
+    """True for the DEM cells inside the catchment."""
+    dem = np.asarray(simu.DEM, dtype=float)
+    return np.isfinite(dem) & (dem != -9999)
+
+
+def month_scf(args, simu, lai_2d, veg_map):
+    """SCF of a month: ``--scf`` (a float), or one value per class with ``--scf-mode lai``."""
+    if getattr(args, "scf_mode", "fixed") == "fixed":
+        return args.scf
+    return class_scf_from_lai(lai_2d, veg_map, args.scf_lai_k, valid=catchment_mask(simu))
+
+
+def check_soil_scf(simu, expected) -> None:
+    """Raise unless the soil file holds the ``expected`` SCF of every class (scf_variable sources:
+    3 header lines, the Feddes rows, then one SCF per line)."""
+    path = Path(simu.workdir) / simu.project_name / simu.input_dirname / "soil"
+    n = len(expected)
+    written = [float(ln) for ln in path.read_text().splitlines()[3 + n:3 + 2 * n]]
+    if not np.allclose(written, expected, atol=1e-3):
+        raise RuntimeError(f"{path}: SCF is {written}, expected {list(expected)}")
+
+
 def update_soil_for_active_zones(
     simu,
     active_zones: set[int],
     remap: dict[int, int],
     base_zroot: float,
     pmin: float,
-    scf: float,
+    scf: "float | list[float]",
     zroot_factors: dict[int, float] | None = None,
     permx: float | None = None,
     permy_ratio: float = 1.0,
@@ -157,8 +205,9 @@ def update_soil_for_active_zones(
     ``scf`` is the root water uptake stress compensation factor, a float
     in [0, 1]: 1 = Feddes approach (ET ~ all transpiration), 0 =
     PMIN-threshold approach (sparse/arid cover), values in between blend
-    the two. Passed straight through to ``simu.update_soil(SCF=scf)``
-    alongside PMIN — normally just ``args.scf`` at the call site.
+    the two. With the ``scf_variable`` sources it goes into the ``SCF`` column of
+    the vegetation table and may be one value per class (``month_scf``); with the
+    other sources it is a single value passed to ``simu.update_soil(SCF=scf)``.
 
     ``vgncell`` / ``vgrmccell`` / ``vgpsatcell``, when given, override the
     van Genuchten retention-curve columns (VGNCELL = n, VGRMCCELL =
@@ -287,9 +336,17 @@ def update_soil_for_active_zones(
         fp_label_parts.append(f"crop={feddes_crop} (literature)")
     fp_label = ", ".join(fp_label_parts) if fp_label_parts else "pyCATHY default"
 
-    simu.update_soil(FP_map=df_fp, SPP_map=df_spp, PMIN=pmin, SCF=scf)
+    if "SCF" in df_fp.columns:          # scf_variable sources: one SCF per class
+        df_fp["SCF"] = scf
+        simu.update_soil(FP_map=df_fp, SPP_map=df_spp, PMIN=pmin)
+        check_soil_scf(simu, df_fp["SCF"].tolist())
+    elif np.ndim(scf):
+        raise ValueError("one SCF per class needs --cathy-backend scf_variable")
+    else:
+        simu.update_soil(FP_map=df_fp, SPP_map=df_spp, PMIN=pmin, SCF=scf)
     semantic_active = sorted(inv_remap.get(z, z) for z in active_zones)
-    scf_label = scf_label_for(scf)
+    scf_label = ("per class " + "/".join(f"{v:.3f}" for v in scf) if np.ndim(scf)
+                 else scf_label_for(scf))
     log.info(f"    → Soil updated | table rows: {n_zones} (all zones, fixed) "
           f"| spatially active this month: {sorted(active_zones)} "
           f"(semantic: {semantic_active}) | PMIN: {pmin:g} m | SCF: {scf_label} | "

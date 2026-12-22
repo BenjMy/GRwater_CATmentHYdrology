@@ -17,6 +17,25 @@ import xarray as xr
 from pipeline_config import TARGET_CRS
 
 
+def save_scf_maps(stats_records, veg_map_history, out_dir) -> None:
+    """scf_output.nc: monthly SCF of each pixel (--scf-mode lai), from the class map and the
+    ``scf_class1..N`` columns of the monthly statistics. Nothing is written for a fixed SCF."""
+    by_month = {r["month"]: r for r in stats_records if "scf_class1" in r}
+    dates = [d for d in sorted(veg_map_history) if f"{d:%Y-%m}" in by_month]
+    if not dates:
+        return
+    maps = []
+    for d in dates:
+        r = by_month[f"{d:%Y-%m}"]
+        n = sum(k.startswith("scf_class") for k in r)
+        maps.append(np.array([r[f"scf_class{i}"] for i in range(1, n + 1)])[veg_map_history[d] - 1])
+    arr = np.stack(maps)
+    xr.DataArray(arr, dims=["time", "row", "col"], name="SCF",
+                 coords={"time": dates, "row": np.arange(arr.shape[1]), "col": np.arange(arr.shape[2])},
+                 attrs={"description": "Soil cover fraction given to CATHY (class mean of 1 - exp(-k LAI))",
+                        "crs": TARGET_CRS}).to_netcdf(out_dir / "scf_output.nc")
+
+
 def save_combined_outputs(
     out_dir,
     veg_map_history,

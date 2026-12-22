@@ -53,6 +53,7 @@ SCALARS = {
     "zroot": "zroot", "permx": "permx", "permy-ratio": "permy_ratio",
     "permz-ratio": "permz_ratio", "permx-bottom": "permx_bottom",
     "ks-layer-depth": "ks_layer_depth", "scf": "scf",
+    "scf-mode": "scf_mode", "scf-lai-k": "scf_lai_k",
     "feddes-crop": "feddes_crop", "pcana": "pcana", "pcref": "pcref", "pcwlt": "pcwlt",
     "pz": "pz", "omgc": "omgc",
     "path2prj": "path2prj", "log-file": "log_file",
@@ -73,6 +74,7 @@ DEFAULTS = {
     "spinup": "off", "spinup_cycles": "3", "ic": "both", "ic_wtposition": "1",
     "ic_pressure_head": "-10", "zroot": "1.0", "permx": "", "permy_ratio": "1.0",
     "permz_ratio": "1.0", "permx_bottom": "", "ks_layer_depth": "", "scf": "1.0",
+    "scf_mode": "fixed", "scf_lai_k": "0.5",
     "feddes_crop": "", "pcana": "", "pcref": "", "pcwlt": "", "pz": "", "omgc": "",
     # the driver's own defaults (relative to lib/): the skip check must read the same files
     "path2prj": "../SSHydro_withETp_withLAI", "log_file": "simulation_log_withETp_withLAI.csv",
@@ -183,6 +185,11 @@ def validate(cfg: BatchConfig) -> None:
         _num("scf", o["scf"])
         if not 0 <= float(o["scf"]) <= 1:
             raise SystemExit(f"ERROR: --scf must be between 0 and 1 (got '{o['scf']}')")
+    if o["scf_mode"] not in ("fixed", "lai"):
+        raise SystemExit(f"ERROR: --scf-mode must be fixed|lai (got '{o['scf_mode']}')")
+    _num("scf-lai-k", o["scf_lai_k"])
+    if o["scf_mode"] == "lai" and o["cathy_backend"] != "scf_variable":
+        raise SystemExit("ERROR: --scf-mode lai needs --cathy-backend scf_variable")
     if o["feddes_crop"] and o["feddes_crop"] not in ("Corn", "Soybeans"):
         raise SystemExit(f"ERROR: --feddes-crop must be Corn or Soybeans (got '{o['feddes_crop']}')")
     for k in ("pcana", "pcref", "pcwlt", "pz", "omgc", "permx", "permx_bottom", "ks_layer_depth"):
@@ -246,6 +253,8 @@ def driver_command(cfg: BatchConfig, run: Run) -> list[str]:
     if o["permx_bottom"]:
         c += [f"--permx-bottom={o['permx_bottom']}", f"--ks-layer-depth={o['ks_layer_depth']}"]
     c += ["--scf", o["scf"]]
+    if o["scf_mode"] != "fixed":
+        c += ["--scf-mode", o["scf_mode"], f"--scf-lai-k={o['scf_lai_k']}"]
     c += [f"--{f}={o[f.replace('-', '_')]}" for f in KS_FIRE_FLAGS if o[f.replace("-", "_")]]
     if o["feddes_crop"]:
         c += ["--feddes-crop", o["feddes_crop"]]
@@ -351,6 +360,12 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
     if "cathy_backend" in df.columns:         # rows without it are scf_lai runs
         mask &= df["cathy_backend"].fillna("scf_lai").astype(str) == expected_backend
     elif expected_backend != "scf_lai":
+        mask &= False
+    from pipeline_config import scf_mode_key
+    expected_scf_mode = scf_mode_key(o["scf_mode"], o["scf_lai_k"])
+    if "scf_mode" in df.columns:              # rows without it are fixed-SCF runs
+        mask &= df["scf_mode"].fillna("fixed").astype(str) == expected_scf_mode
+    elif expected_scf_mode != "fixed":
         mask &= False
     expected_ks = _ks_key(cfg)
     if "ks_fire" in df.columns:
