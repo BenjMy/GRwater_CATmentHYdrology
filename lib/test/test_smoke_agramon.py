@@ -625,9 +625,9 @@ def test_run_pipeline_split():
     import run_cathy_lai as A
     params = list(inspect.signature(A.run_monthly_loop).parameters)
     assert params == ["args", "inp", "ms", "atm", "ks_cfg", "ds_LAI_raster",
-                      "first_iteration", "spinup_done"], params
+                      "first_iteration", "spinup_done", "ckpt"], params
     src = inspect.getsource(A.run_pipeline)
-    assert [n for n in inspect.signature(A.configure_model).parameters] == ["args", "inp", "ms", "atm"]
+    assert [n for n in inspect.signature(A.configure_model).parameters] == ["args", "inp", "ms", "atm", "ckpt"]
     assert set(A.ModelSetup.__dataclass_fields__) == {"ds_LAI_raster", "outlet_node_id",
                                                       "first_iteration", "spinup_done"}
     assert "configure_model(" in src and "run_spinup(" not in src
@@ -696,7 +696,7 @@ def test_run_one_month_split():
     import run_cathy_lai as A
     assert list(inspect.signature(A.run_one_month).parameters) == [
         "args", "inp", "ms", "atm", "st", "ks_cfg", "dt", "lai_2d",
-        "spinup_done", "out_dir", "monthly_dir"]
+        "spinup_done", "out_dir", "monthly_dir", "ckpt"]
     a = A.LoopState(True, 4, None, None, None, None)
     b = A.LoopState(False, 5, None, None, None, None)
     a.psi_records.append(1)

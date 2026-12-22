@@ -85,7 +85,10 @@ from pipeline_config import (
     ForcingMode,
     DEM_TIF,
     EO_PATH,
+    ET_CSV_NAME,
+    ETP_CSV_NAME,
     ETP_CSV_PATH,
+    LAI_FILE,
     LAI_PATH,
     SHAPEFILE_DIR,
     SHAPEFILE_NAMES,
@@ -116,6 +119,7 @@ from pipeline_mesh import (  # noqa: F401  (moved, REFACTORING 2.3)
 from pipeline_diagnostics import save_forcing_diagnostics  # noqa: F401  (moved, REFACTORING 2.6)
 from pipeline_spinup import pick_default_spinup_year, run_spinup  # noqa: F401  (moved, 2.5)
 from pipeline_backend import get_backend, BACKENDS
+from pipeline_checkpoint import Checkpoint
 from pipeline_forcing import (
     EtpGridProvider,
     Era5Provider,
@@ -140,7 +144,7 @@ from pipeline_lai import (
 from pipeline_outputs import save_combined_outputs
 from runs_log import MarkdownLog, build_scenario_dirname, log_simulation
 from pipeline_log import get_logger, setup_logging
-from runs_registry import fail_last_started, finish_run, safe as registry_safe
+from runs_registry import _git_commit, fail_last_started, finish_run, safe as registry_safe
 
 log = get_logger(__name__)
 
@@ -423,6 +427,10 @@ def _parse_args() -> argparse.Namespace:
         metavar="PATH",
         help="Parent directory for the CATHY project folder"
     )
+    out.add_argument("--no-resume", action="store_true",
+                     help="Ignore (and replace) the checkpoint of an interrupted run. By default "
+                          "a run with the same options and input files continues after its last "
+                          "saved month (<path2prj>/_checkpoints/, deleted when the run finishes)")
     out.add_argument("--no-plots", action="store_true",
                      help="Skip all matplotlib visualisations")
     out.add_argument("--debug", action="store_true",
@@ -1056,7 +1064,7 @@ class ModelSetup:
 
 
 def configure_model(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
-                    atm: AtmbcSetup) -> ModelSetup:
+                    atm: AtmbcSetup, ckpt=None) -> ModelSetup:
     """
     Steps [10]-[10b]: initial and boundary conditions, LAI interpolation
     onto the DEM grid, optional spin-up (REFACTORING.md 2.2). Moved
@@ -1168,6 +1176,7 @@ def configure_model(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
             outlet_node_id=outlet_node_id,
             md_log=md_log,
             rain_flux=atm.rain_flux,
+            ckpt=ckpt,
         )
     else:
         log.info("\n[Spin-up] Disabled (--no-spinup) — starting cold from "
@@ -1305,7 +1314,7 @@ class LoopState:
 
 
 def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
-                  spinup_done, out_dir, monthly_dir) -> bool:
+                  spinup_done, out_dir, monthly_dir, ckpt=None) -> bool:
     """
     One calendar month of the loop in ``run_monthly_loop`` (moved verbatim,
     REFACTORING.md 12.6): LAI -> vegetation map -> soil -> ATMBC -> CATHY run
@@ -1336,7 +1345,6 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
     n_surf, ds_mesh, grid3d = st.n_surf, st.ds_mesh, st.grid3d
     ETp_nodes, rain_nodes   = st.ETp_nodes, st.rain_nodes
     active_zones_prev       = st.active_zones_prev
-    df_psi = None
 
     # 12.1  LAI → consecutive vegetation map + remap dict
     (veg_map, remap, veg_valid,
@@ -1433,8 +1441,8 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
 
 
     if len(psi_records) > 0 or spinup_done:
-        df_psi = simu.read_outputs("psi").copy()
-        psi_ini = df_psi.iloc[-1].values
+        psi_ini = (ckpt.warm_start_psi(simu) if ckpt is not None
+                   else simu.read_outputs("psi").copy().iloc[-1].values)
         simu.update_ic(INDP=1,
                        pressure_head_ini=psi_ini
                        )
@@ -1543,7 +1551,7 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
 
 def run_monthly_loop(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
                      atm: AtmbcSetup, ks_cfg, ds_LAI_raster,
-                     first_iteration: bool, spinup_done: bool) -> None:
+                     first_iteration: bool, spinup_done: bool, ckpt=None) -> None:
     """
     Steps [11]-[14] of the pipeline: storage containers, the monthly
     LAI -> vegetation-map -> CATHY loop, and the final combined outputs.
@@ -1604,15 +1612,33 @@ def run_monthly_loop(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
     n_months_run     = 0
     n_months_skipped = 0
 
+    restoring = ckpt is not None      # until the first month missing from the checkpoint
     for dt, lai_2d in iter_monthly_lai(ds_LAI_raster.isel(time=slice(1, None))):
-        if run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
-                         spinup_done, out_dir, monthly_dir):
+        ran = ckpt.restore_month(st, dt) if restoring else None
+        if ran is not None:
+            log.info(f"  {dt:%Y-%m} | restored from checkpoint (not re-simulated)")
+            md_log.table_row([f"{dt:%Y-%m}", "—", "—", "—", "—", "—", "—",
+                              "restored from checkpoint" if ran else "skipped (no forcing)"])
+            n_months_run += ran
+            n_months_skipped += not ran
+            continue
+        restoring = False
+        mark = ckpt.mark(st) if ckpt is not None else None
+        ran = run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
+                            spinup_done, out_dir, monthly_dir, ckpt)
+        if ckpt is not None:
+            ckpt.save_month(simu, st, dt, mark, ran)
+        if ran:
             n_months_run += 1
             # figures are refreshed every month so a partial/crashed run still has them
             save_run_figures(st.stats_records, args, scenario_dirname, out_dir, quiet=True)
         else:
             n_months_skipped += 1
 
+
+    if restoring and st.stats_records:       # every month came from the checkpoint
+        import pandas as pd
+        pd.DataFrame(st.stats_records).to_csv(out_dir / "monthly_stats.csv", index=False)
 
     veg_map_history, lai_history = st.veg_map_history, st.lai_history
     et_records, psi_records, sw_records = st.et_records, st.psi_records, st.sw_records
@@ -1665,6 +1691,15 @@ def run_monthly_loop(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
     })
 
 
+def checkpoint_inputs(args, fm: ForcingMode) -> list:
+    """Input files whose content must be unchanged for a run to be resumed."""
+    files = [args.dem_tif, LAI_FILE, *sorted(Path(SHAPEFILE_DIR).glob("*.shp"))]
+    if fm.use_etp:
+        files.append(rain_path)
+        files += [PathET / ETP_CSV_NAME, PathET / ET_CSV_NAME] if fm.use_etp_ts else [etp_path]
+    return files
+
+
 def _error_tail(exc: BaseException) -> str:
     """Short one-line error text kept in the run registry (``error_tail``)."""
     import traceback
@@ -1703,6 +1738,8 @@ def run_pipeline(args: argparse.Namespace) -> None:
     reg = dict(sim_dir=Path(args.path2prj) / "outputs" / inp.scenario_dirname, path2prj=args.path2prj)
     try:
         ks_cfg = ks_config_from_args(args)   # per-month post-fire Ks (off by default)
+        ckpt = Checkpoint(args.path2prj, args, checkpoint_inputs(args, inp.forcing),
+                          resume=not args.no_resume, commit=_git_commit())
 
         # ── [4/9]–[7/9] DEM, CATHY project, mesh, preprocessor ────
         ms = setup_mesh_and_dem(args, inp)
@@ -1710,9 +1747,10 @@ def run_pipeline(args: argparse.Namespace) -> None:
         # ── [8/9] ATMBC forcing arrays ────────────────────────────
         atm = build_atmbc(args, inp, ms)
 
-        cfg = configure_model(args, inp, ms, atm)
+        cfg = configure_model(args, inp, ms, atm, ckpt)
         run_monthly_loop(args, inp, ms, atm, ks_cfg, cfg.ds_LAI_raster,
-                         cfg.first_iteration, cfg.spinup_done)
+                         cfg.first_iteration, cfg.spinup_done, ckpt)
+        ckpt.discard()
     except BaseException as exc:
         registry_safe(finish_run, reg_log, inp.sim_index, "failed", seconds=time.monotonic() - t0,
                       error_tail=_error_tail(exc), **reg)
