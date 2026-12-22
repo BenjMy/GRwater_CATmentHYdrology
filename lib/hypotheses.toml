@@ -176,7 +176,7 @@ pmin = "-150"
 scf = ["0", "0.25", "0.5", "0.75", "1"]
 
 # ── hyp9: SCF recalculated from LAI each month ──────────────────────────────────
-# SCF = 1 - exp(-k LAI), mean of each LAI class, spin-up included. Same options as hyp8.
+# SCF = 1 - exp(-k LAI), mean of each LAI class, spin-up at the first month (static vegetation). Same options as hyp8.
 [hyp9_SCF_lai]
 description = "SCF from the monthly LAI, k 0.5 and 0.3, plus the no-fire LAI control (k 0.5)"
 variants = [
