@@ -124,22 +124,22 @@ def scf_from_lai(lai, k: float):
     return 1.0 - np.exp(-k * np.clip(lai, 0.0, None))
 
 
-def class_scf_from_lai(lai_2d, veg_map, k: float, thresholds=None, valid=None) -> list[float]:
+def class_scf_from_lai(lai_2d, veg_map, k: float, valid=None) -> list[float]:
     """
     SCF of each vegetation class (1..N_VEG_CLASSES) for one month: mean of ``scf_from_lai`` over the
     pixels of the class (``valid``: optional mask of the catchment). A class without pixels gets the
-    SCF of its central LAI, because CATHY averages the class map at the nodes and can produce
-    classes that no pixel has.
+    catchment mean of the month: pyCATHY writes a 2x2 patch of every missing class into the map (to
+    keep 5 classes), and CATHY averages the map at the nodes, so these classes do transpire.
     """
-    thr = check_lai_thresholds(LAI_THRESHOLDS if thresholds is None else thresholds)
-    edges = [0.0, *thr, 2 * thr[-1] - thr[-2]]
     lai_2d = np.asarray(lai_2d, dtype=float)
     ok = np.isfinite(lai_2d) if valid is None else np.isfinite(lai_2d) & valid
+    if not ok.any():
+        raise ValueError("no finite LAI in the catchment, cannot derive SCF")
+    mean = float(np.mean(scf_from_lai(lai_2d[ok], k)))
     out = []
     for c in range(1, N_VEG_CLASSES + 1):
         lai = lai_2d[ok & (np.asarray(veg_map) == c)]
-        out.append(float(np.mean(scf_from_lai(lai, k))) if lai.size
-                   else float(scf_from_lai((edges[c - 1] + edges[c]) / 2, k)))
+        out.append(float(np.mean(scf_from_lai(lai, k))) if lai.size else mean)
     return out
 
 
@@ -153,8 +153,7 @@ def month_scf(args, simu, lai_2d, veg_map):
     """SCF of a month: ``--scf`` (a float), or one value per class with ``--scf-mode lai``."""
     if getattr(args, "scf_mode", "fixed") == "fixed":
         return args.scf
-    return class_scf_from_lai(lai_2d, veg_map, args.scf_lai_k, getattr(args, "lai_thresholds", None),
-                              valid=catchment_mask(simu))
+    return class_scf_from_lai(lai_2d, veg_map, args.scf_lai_k, valid=catchment_mask(simu))
 
 
 def check_soil_scf(simu, expected) -> None:

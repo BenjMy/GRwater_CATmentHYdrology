@@ -787,7 +787,7 @@ def test_forcing_providers():
 
 
 def test_scf_from_lai():
-    """SCF = 1 - exp(-k LAI), mean per class, central value for classes without pixels."""
+    """SCF = 1 - exp(-k LAI), mean per class, catchment mean for classes without pixels."""
     import types
     import pipeline_lai as L
     from pipeline_config import scf_mode_key
@@ -796,8 +796,8 @@ def test_scf_from_lai():
     got = L.class_scf_from_lai(lai, veg, 0.5)
     f = lambda v: 1 - np.exp(-0.5 * np.asarray(v))
     assert np.isclose(got[0], f([0.1, 0.2]).mean()) and np.isclose(got[1], f(0.3))
-    assert np.isclose(got[2], f(0.40)) and np.isclose(got[3], f(0.50))      # no pixels: class centre
-    assert np.isclose(got[4], f([0.7, 0.9]).mean()) and got == sorted(got)
+    assert np.allclose(got[2:4], f([0.1, 0.2, 0.3, 0.7, 0.9]).mean())      # no pixels: catchment mean
+    assert np.isclose(got[4], f([0.7, 0.9]).mean())
     outside = np.array([[True, False, True], [True, True, True]])
     assert np.isclose(L.class_scf_from_lai(lai, veg, 0.5, valid=outside)[0], f(0.1))
     # a uniform LAI gives the matching fixed SCF; the mode picks a float or one value per class
@@ -806,7 +806,7 @@ def test_scf_from_lai():
     assert L.month_scf(args, simu, lai, veg) == 0.25
     args.scf_mode = "lai"
     per_class = L.month_scf(args, simu, np.full((2, 3), 0.3), np.full((2, 3), 2))
-    assert len(per_class) == 5 and np.isclose(per_class[1], f(0.3))
+    assert len(per_class) == 5 and np.allclose(per_class, f(0.3))
     assert np.isclose(L.month_scf(args, simu, lai, veg)[4], f(0.7)), "cells outside the DEM are ignored"
     assert scf_mode_key() == scf_mode_key("fixed", 0.3) == "fixed" and scf_mode_key("lai", 0.5) == "lai_k0.5"
 
