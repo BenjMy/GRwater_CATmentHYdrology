@@ -199,14 +199,15 @@ control_variant = "lai_k0.5_nofire"
 # tuned to ET-gf: no field data on springs, wells or soil moisture support it.
 # Roots reach the base of the 3 m soil for LAI classes 2-5 and 0.3 m for class 1 (burned slope).
 # bottom-head: pressure head held at the base (0 = water table at 3 m, -1 = 1 m below the base).
-# 7e-9 m/s = 0.6 mm/day, 2.3e-9 = 0.2 mm/day, entering through the base.
+# inflow: 5e-9 m/s = 0.43 mm/day, 2.3e-9 = 0.2 mm/day, entering through the base. The tighter soil below
+# 2 m keeps it from running to the foot of the closed slope; 0.6 mm/day floods the slope before the fire.
 [hyp10_deep_water]
 description = "Water table at / below the base or inflow from below, and dry/wet ETp by season"
 variants = [
   { name = "no_deep_water",  group = "closed base" },
   { name = "wt3",            group = "water table", bottom-head = "0" },
   { name = "wt4",            group = "water table", bottom-head = "-1" },
-  { name = "inflow",         group = "inflow",      bottom-flux = "7e-9", bottom-flux-postfire = "2.3e-9" },
+  { name = "inflow",         group = "inflow",      bottom-flux = "5e-9", bottom-flux-postfire = "2.3e-9", permx-bottom = "5e-8", ks-layer-depth = "2.0" },
   { name = "wt3_nofire",     group = "water table, no-fire LAI", bottom-head = "0", lai-scenario = "nofire" },
   { name = "wt3_seasonETp",  group = "water table, seasonal ETp", bottom-head = "0", forcing = "etp_ts", etp-dry-months = ["10", "11", "12", "1", "2", "3", "4", "5"] },
 ]
