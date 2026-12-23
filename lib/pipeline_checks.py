@@ -17,7 +17,7 @@ Where the original file defined a function twice, the *second* definition
 import numpy as np
 import pandas as pd
 
-from pipeline_config import ETA_TOL, PSI_SANITY_MIN, SW_TOL, WB_RESIDUAL_FRAC
+from pipeline_config import ETA_NET_NEG_MODE_DEFAULT, ETA_TOL, PSI_SANITY_MIN, SW_TOL, WB_RESIDUAL_FRAC
 
 
 # ── ETa "net-forcing" artefact patch ────────────────────────────────────────
@@ -35,7 +35,7 @@ def apply_eta_artefact_floor(
     rain_nodes: np.ndarray,
     idx_month: np.ndarray,
     eta_eps: float = 1e-9,
-    net_neg_mode: str = "etp",
+    net_neg_mode: str = ETA_NET_NEG_MODE_DEFAULT,
 ) -> tuple[pd.DataFrame, int, int]:
     """
     Add an 'ACT. ETRA_patched' column to df_et, flooring the net-forcing
@@ -61,10 +61,11 @@ def apply_eta_artefact_floor(
         CATHY only receives the net flux, so there its ACT. ETRA is the
         *net* evaporation (~ ETp - rain at best), i.e. it under-reports the
         gross ET by the rain that evaporated first.
-          "etp"   (default) patched ETa = ETp on every net < 0 cell.
-          "gross" patched ETa = min(ETp, ACT. ETRA + rain): equals ETp
-                  whenever the solver met the net demand, but keeps
-                  genuinely soil-limited cells below ETp.
+          "gross" (default) patched ETa = min(ETp, ACT. ETRA + rain):
+                  equals ETp whenever the solver met the net demand, but
+                  keeps genuinely soil-limited cells below ETp.
+          "etp"   patched ETa = ETp on every net < 0 cell. Overwrites
+                  soil-limited days, so ETa can exceed the water supply.
           "off"   leave net < 0 cells at the raw ACT. ETRA.
         Cells with net >= 0 are always handled by the artefact rule above.
 
@@ -109,7 +110,7 @@ def apply_eta_artefact_floor(
     is_artefact = (np.abs(eta_raw) <= eta_eps) & (net_vals >= 0)
     eta_patched = np.where(is_artefact, etp_vals, eta_raw)
 
-    # net < 0 (ETp > rain): patched ETa must equal ETp (see net_neg_mode).
+    # net < 0 (ETp > rain): depends on net_neg_mode.
     net_neg = net_vals < 0
     if net_neg_mode == "etp":
         eta_patched = np.where(net_neg, etp_vals, eta_patched)

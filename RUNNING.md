@@ -33,9 +33,9 @@ python run_paper_scenarios.py --only paper_good --extra --forcing etp_ts --etp-t
 Single run, directly:
 ```bash
 python run_cathy_lai.py --forcing etp_ts --etp-ts-feature-id <FEATURE_ID> --dem-plot 3 --pmin -50 --outlet-flux 0 --permx 1e-4 \
-    --eta-net-neg-mode etp|gross|off --save-monthly --mesh-props --log-level INFO
+    --eta-net-neg-mode gross|etp|off --save-monthly --mesh-props --log-level INFO
 ```
-`--eta-net-neg-mode gross` is the recommended mode to expose water limitation (see TO-DO §5.2; decision pending).
+`--eta-net-neg-mode gross` is the default: `ACT. ETRA_patched` = min(ETp, `ACT. ETRA` + rain) when ETp > rain. The old default `etp` sets it to ETp on those days, even when the soil is dry. Runs made with the old default keep their old column: check the mode in `simulation_log.md`.
 
 **Interrupted runs resume.** Relaunch the same command (or the same hypothesis / paper batch): the run continues after its last saved month, spin-up included. The state is in `<path2prj>/_checkpoints/` and is deleted when the run finishes. Changed options or input files start a new run; `--no-resume` forces a start from zero. With `--save-monthly`, the per-month files of the restored months stay in the interrupted run's folder.
 
@@ -118,4 +118,4 @@ python run_all_hypotheses.py --only hyp8_SCF_fixed hyp9_SCF_lai --dry-run
 python run_all_hypotheses.py --only hyp8_SCF_fixed hyp9_SCF_lai
 ```
 A run is stable if every month finishes without missing values and `mb_error_pct` in `monthly_stats.csv` stays near 0.
-The default ETa patch sets `ACT. ETRA_patched` = ETp whenever ETp > rain, so compare SCF runs on the raw `ACT. ETRA`.
+Compare SCF runs on the raw `ACT. ETRA`, or on `ACT. ETRA_patched` if they were made with `--eta-net-neg-mode gross` (the default). With `etp`, the patched column equals ETp whenever ETp > rain and cannot separate the runs.

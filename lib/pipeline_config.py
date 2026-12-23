@@ -325,6 +325,11 @@ def feddes_params_from_args(args: argparse.Namespace) -> dict[str, float | None]
 #   "etp_ts" -> ETp from the Agramon ET CSV time series (uniform over all pixels,
 #               treatment selected by --dem-plot) + satellite rain raster
 FORCING_MODE_DEFAULT = "etp_ts"
+
+# 'ACT. ETRA_patched' on days with ETp > rain (see apply_eta_artefact_floor):
+# "gross" = min(ETp, ACT. ETRA + rain), "etp" = ETp (hides soil-limited days), "off" = ACT. ETRA.
+ETA_NET_NEG_MODE_DEFAULT = "gross"
+
 FORCING_LABELS = {
     "era5": "ERA5",
     "etp": "satellite ETp + rain",
