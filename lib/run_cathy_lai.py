@@ -483,6 +483,8 @@ def _parse_args() -> argparse.Namespace:
     args.etp_dry_months = sorted(set(args.etp_dry_months))
     if args.etp_dry_months and args.forcing != "etp_ts":
         p.error("--etp-dry-months needs --forcing etp_ts")
+    if args.etp_dry_months and args.etp_ts_column == "ET_0_dry":
+        p.error("--etp-dry-months has no effect with --etp-ts-column ET_0_dry (the default): use ET_0_wet")
     try:
         BCConfig.from_args(args)
     except ValueError as exc:

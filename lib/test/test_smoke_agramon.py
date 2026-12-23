@@ -1042,7 +1042,8 @@ def test_deep_water_options():
 
     old = sys.argv
     try:
-        for argv in (["--bottom-head", "0", "--bottom-flux", "1e-9"], ["--forcing", "etp", "--etp-dry-months", "1"]):
+        for argv in (["--bottom-head", "0", "--bottom-flux", "1e-9"], ["--forcing", "etp", "--etp-dry-months", "1"],
+                     ["--forcing", "etp_ts", "--etp-dry-months", "1"]):
             sys.argv = ["x", *argv]
             with contextlib.redirect_stderr(io.StringIO()):
                 try:
@@ -1051,7 +1052,8 @@ def test_deep_water_options():
                     assert e.code == 2
                 else:
                     raise AssertionError(f"{argv} must be refused")
-        sys.argv = ["x", "--forcing", "etp_ts", "--etp-dry-months", "12", "1", "1", "--bottom-head=-1"]
+        sys.argv = ["x", "--forcing", "etp_ts", "--etp-ts-column", "ET_0_wet", "--etp-dry-months", "12", "1", "1",
+                    "--bottom-head=-1"]
         a = A._parse_args()
         assert a.etp_dry_months == [1, 12] and a.bottom_head == -1.0
     finally:
