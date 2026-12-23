@@ -14,6 +14,13 @@ also get a DOI (§1 of the README).
 ## [Unreleased]
 
 ### Added
+- `--bottom-head H`: pressure head (m) held at every base node (0 = water table at the base, -1 = 1 m below it), so
+  water enters or leaves there as the soil needs. Excludes `--bottom-flux`.
+- `--bottom-flux-postfire F`: bottom flux from the fire month on; `--bottom-flux` (positive = entering) then applies
+  before it and in the spin-up. The applied flux is in `monthly_stats.csv` (`bottom_flux_mm_day`).
+- `--etp-dry-months M ...`: calendar months that use `ET_0_dry`, the others use `--etp-ts-column` (`--forcing etp_ts`).
+- These three are logged and part of the run identity only when used, so earlier runs keep their hash.
+- `hyp10_deep_water` (6 runs): water table at or below the 3 m soil, inflow from below, no-fire LAI, seasonal ETp.
 - `--cathy-backend scf_variable` (`pipeline_backend.ScfVariableBackend`): CATHY_SCF_LAI sources (pyCATHY version
   `SCF_variable`), pinned to commit `ca75d84`. `--scf` goes into the vegetation table (one SCF per class) and is
   checked in the soil file. `et_output.nc` holds `ACT. TRAN`, `ACT. EVAP` and their sum `ACT. ETRA`; negative

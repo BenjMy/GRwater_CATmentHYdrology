@@ -290,9 +290,16 @@ def setup_dem(simu, raster_DEM_masked: np.ndarray,
     simu.create_mesh_vtk(verbose=True)
 
 
+def bottom_nodes(simu) -> np.ndarray:
+    """0-based ids of the nodes on the mesh base (needs ``create_mesh_bounds_df`` first)."""
+    df = simu.mesh_bound_cond_df
+    return df.loc[(df["time"] == df["time"].iloc[0]) & df["bot_bound"], "id_node"].to_numpy(dtype=int)
+
+
 def configure_boundary_conditions(
     simu, t_atmbc: list, outlet_flux: float = -1e-6, outlet_side: str = None,
     bottom_flux: float = 0.0, res_x: float = None, res_y: float = None,
+    bottom_head: float | None = None,
 ) -> tuple[str, int]:
     """
     No-flow on the bottom and on 3 of the 4 lateral sides; a small
@@ -313,7 +320,7 @@ def configure_boundary_conditions(
     bugs already fixed once.
 
     ``outlet_flux`` / ``bottom_flux`` are in m/s, negative = water
-    leaving the domain — tunable parameters, not physical constants. A
+    leaving the domain (positive = entering) — tunable parameters, not physical constants. A
     reasonable starting point is a fraction of the saturated hydraulic
     conductivity (Ks) of the relevant soil zone; ``check_neumann_flux_vs_ks``
     below warns (does not block) if the magnitude exceeds Ks.
@@ -349,7 +356,13 @@ def configure_boundary_conditions(
     # block in t_atmbc (an explicit "no nodes imposed" record per block,
     # not an empty/0-byte file — see CATHY.update_nansfdirbc /
     # CATHY.update_sfbc docstrings for why time=[] used to be invalid).
-    simu.update_nansfdirbc(time=t_atmbc, no_flow=True)
+    # Exception: ``bottom_head`` (m) holds that pressure head at every base node (0 = water table
+    # at the base), so water enters or leaves there as the soil needs.
+    if bottom_head is None:
+        simu.update_nansfdirbc(time=t_atmbc, no_flow=True)
+    else:
+        simu.update_nansfdirbc(time=t_atmbc, nodes=bottom_nodes(simu),
+                               pressure_head=float(bottom_head))
     simu.update_sfbc(time=t_atmbc, no_flow=True)
 
     # ── Neumann: per-node exact face-area conversion (m/s -> m^3/s) ──
@@ -371,10 +384,7 @@ def configure_boundary_conditions(
                 "were not provided - needed to convert m/s -> m^3/s per "
                 "bottom node."
             )
-        df0 = simu.mesh_bound_cond_df[
-            simu.mesh_bound_cond_df["time"] == simu.mesh_bound_cond_df["time"].iloc[0]
-        ]
-        bottom_node_ids = df0.loc[df0["bot_bound"], "id_node"].to_numpy(dtype=int)
+        bottom_node_ids = bottom_nodes(simu)
         n_bottom_nodes = len(bottom_node_ids)
         bottom_nodal_area = simu.compute_bottom_face_area(res_x, res_y)
         bottom_flux_m3s = np.full(n_bottom_nodes, bottom_flux * bottom_nodal_area)
@@ -394,6 +404,8 @@ def configure_boundary_conditions(
               f"dropped for them) since it's applied after the outlet "
               f"group below.")
     keep_outlet = ~overlap_mask
+    if bottom_head is not None:      # a node with a fixed head cannot also have a prescribed flux
+        keep_outlet &= ~np.isin(outlet_node_ids, bottom_nodes(simu))
     all_nodes = np.concatenate([outlet_node_ids[keep_outlet], bottom_node_ids])
     all_flux = np.concatenate([outlet_flux_m3s[keep_outlet], bottom_flux_m3s])
 
@@ -417,16 +429,19 @@ def configure_boundary_conditions(
 
     outlet_total_area = sum(outlet_areas.values())
     if len(all_nodes) == 0:
-        log.info("  BCs: Dirichlet + seepage-face + Neumann all closed "
+        log.info("  BCs: seepage-face + Neumann closed "
               "(no_flow) - outlet_flux and bottom_flux both zero.")
     else:
-        log.info(f"  BCs: Dirichlet + seepage-face closed; Neumann outflow on "
+        log.info(f"  BCs: seepage-face closed; Neumann outflow on "
               f"outlet side '{resolved_side}': {outlet_flux:.1e} m/s x exact "
               f"per-node face area (side total {outlet_total_area:.3g} m^2 "
               f"over {len(outlet_node_ids)} nodes). Outlet diagnostic node: "
               f"{outlet_node_id}.")
-    if bottom_active:
-        log.info(f"  Free bottom drainage: {bottom_flux:.1e} m/s x nodal "
+    if bottom_head is not None:
+        log.info(f"  Bottom: fixed pressure head {bottom_head:g} m (water table "
+              f"{abs(bottom_head):g} m {"above" if bottom_head > 0 else "below"} the base).")
+    elif bottom_active:
+        log.info(f"  Bottom flux (positive = entering): {bottom_flux:.1e} m/s x nodal "
               f"area {bottom_nodal_area:.3g} m^2, over {n_bottom_nodes} "
               f"bottom nodes.")
     else:
