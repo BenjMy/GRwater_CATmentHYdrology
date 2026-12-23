@@ -80,6 +80,7 @@ from pipeline_checks import (
 from pipeline_config import (
     BCConfig,
     ETP_TS_COLUMN_DEFAULT,
+    ETA_NET_NEG_MODE_DEFAULT,
     FORCING_LABELS,
     FORCING_MODE_DEFAULT,
     ForcingMode,
@@ -370,10 +371,10 @@ def _parse_args() -> argparse.Namespace:
                           "see --etp-ts-*) + rain raster")
 
     sim.add_argument("--eta-net-neg-mode", choices=["etp", "gross", "off"],
-                     default="etp",
+                     default=ETA_NET_NEG_MODE_DEFAULT,
                      help="'ACT. ETRA_patched' where net = rain - ETp < 0: "
-                          "etp = set to ETp (default) | gross = min(ETp, "
-                          "ETRA + rain), keeps soil-limited cells below ETp | "
+                          "gross = min(ETp, ETRA + rain), keeps soil-limited cells "
+                          "below ETp (default) | etp = set to ETp | "
                           "off = keep raw ACT. ETRA")
 
     etpts = p.add_argument_group(
@@ -712,8 +713,9 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             "an `ACT. ETRA_patched` column, flooring cells where CATHY reports "
             "`ACT. ETRA ≈ 0` because net forcing (rain − ETp) was ≥ 0 that "
             "day/node. Cells with net < 0 (ETp > rain) are set per "
-            f"`--eta-net-neg-mode` (= `{args.eta_net_neg_mode}`; `etp` → "
-            "patched ETa = ETp). Original `ACT. ETRA` is left unmodified.",
+            f"`--eta-net-neg-mode` (= `{args.eta_net_neg_mode}`; `gross` → "
+            "patched ETa = min(ETp, ACT. ETRA + rain), `etp` → patched ETa = ETp). "
+            "Original `ACT. ETRA` is left unmodified.",
         ])
     md_log.section("Run configuration")
     md_log.meta({

@@ -442,11 +442,11 @@ def diagnose_eta_vs_etp(runs, tol=1e-3) -> list:
 
 def cmp_eta_variants(runs, st, fire, out, dpi):
     """
-    ETa as ``ETp-patched`` (the default output), ``gross`` (= min(ETp, raw + rain):
-    keeps soil-limited cells below ETp) and ``raw`` (ACT. ETRA as CATHY reports it,
-    i.e. net of rain), per scenario. The patched curve equals ETp by construction
-    wherever rain < ETp, so a gap between it and ``gross`` is water limitation
-    that the patch hides — and the only place where Ks/LAI can show an effect.
+    ETa as ``patched`` (the output, following --eta-net-neg-mode), ``gross`` (= min(ETp,
+    raw + rain): keeps soil-limited cells below ETp) and ``raw`` (ACT. ETRA as CATHY
+    reports it, i.e. net of rain), per scenario. Patched and gross are the same curve in
+    the default mode. In mode "etp" the patched curve equals ETp wherever rain < ETp, so
+    a gap between the two is water limitation that the patch hides.
     """
     plt = _plt()
     labs = [lab for lab, r in runs.items() if "eta_gross_mm" in r["mon"]]
@@ -458,7 +458,7 @@ def cmp_eta_variants(runs, st, fire, out, dpi):
         m = runs[lab]["mon"]
         if "etp_mm" in m:
             ax.plot(m.index, m["etp_mm"], ":", color="grey", label="ETp")
-        ax.plot(m.index, m["eta_mm"], "-o", ms=3, color="#d94801", label="ETa patched (default)")
+        ax.plot(m.index, m["eta_mm"], "-o", ms=3, color="#d94801", label="ETa patched")
         ax.plot(m.index, m["eta_gross_mm"], "-o", ms=3, color="#1a9850", label="ETa gross (soil-limited)")
         if "eta_raw_mm" in m:
             ax.plot(m.index, m["eta_raw_mm"], "-", color="#4575b4", lw=1, label="ACT. ETRA raw (net of rain)")

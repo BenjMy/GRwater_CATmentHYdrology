@@ -73,6 +73,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # repo lib/ (was 
 import numpy as np
 import pandas as pd
 
+from pipeline_config import ETA_NET_NEG_MODE_DEFAULT
 from utils import ks_fire_utils as KsFire
 
 ET_VAR = "ACT. ETRA_patched"
@@ -823,7 +824,8 @@ def _parse_args(argv=None) -> argparse.Namespace:
                    help="hydrostatic IC with the water table M metres BELOW the surface "
                         "(INDP=3; converted with the mesh depth). Ignored if --ic-wtposition "
                         "is given")
-    p.add_argument("--eta-net-neg-mode", choices=["etp", "gross", "off"], default="etp")
+    p.add_argument("--eta-net-neg-mode", choices=["etp", "gross", "off"],
+                   default=ETA_NET_NEG_MODE_DEFAULT)
     p.add_argument("--etp-file", default=str(PATH_ET / "20161001_20241231_ET0.nc"))
     p.add_argument("--rain-file", default=str(PATH_ET / "20161001_20241231_TP.nc"))
     p.add_argument("--rain-scale", type=float, default=1.0, metavar="X",

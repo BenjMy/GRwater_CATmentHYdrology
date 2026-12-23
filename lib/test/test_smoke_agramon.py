@@ -205,8 +205,11 @@ def test_eta_artefact_floor():
     assert n_art == 1
     assert np.isclose(df["ACT. ETRA_patched"].iloc[0], 4e-8), "artefact -> ETp"
     assert df["ACT. ETRA"].iloc[0] == 0.0, "raw column untouched"
-    # day 1: no rain, mode 'etp' -> ETa = ETp; mode 'off' -> raw value kept
-    assert np.isclose(df["ACT. ETRA_patched"].iloc[1], 4e-8)
+    # day 1: no rain, default 'gross' -> soil-limited ETa kept; 'etp' -> ETp; 'off' -> raw value kept
+    assert np.isclose(df["ACT. ETRA_patched"].iloc[1], 3e-8)
+    df_etp, _, _ = apply_eta_artefact_floor(_et_month([0.0, 3e-8]), t, etp, rain, idx,
+                                            net_neg_mode="etp")
+    assert np.isclose(df_etp["ACT. ETRA_patched"].iloc[1], 4e-8)
     df_off, _, _ = apply_eta_artefact_floor(_et_month([0.0, 3e-8]), t, etp, rain, idx,
                                             net_neg_mode="off")
     assert np.isclose(df_off["ACT. ETRA_patched"].iloc[1], 3e-8)
@@ -214,6 +217,10 @@ def test_eta_artefact_floor():
     df_g, _, _ = apply_eta_artefact_floor(_et_month([0.0, 1e-8]), t, etp, rain, idx,
                                           net_neg_mode="gross")
     assert np.isclose(df_g["ACT. ETRA_patched"].iloc[1], 1e-8)
+    # light rain (1e-8 < ETp): evaporated rain is added back, capped at ETp
+    light = np.array([[1e-8], [1e-8]])
+    df_l, _, _ = apply_eta_artefact_floor(_et_month([1e-8, 3.5e-8]), t, etp, light, idx)
+    assert np.allclose(df_l["ACT. ETRA_patched"], [2e-8, 4e-8])
     try:
         apply_eta_artefact_floor(_et_month([0.0, 0.0]), t, etp, rain, idx, net_neg_mode="bad")
     except ValueError:

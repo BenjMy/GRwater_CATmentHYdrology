@@ -72,7 +72,7 @@ Scenario folders are self-describing, e.g. `scenario_7_plot2_outlet-free_bottom-
 | `--ic-mode wt\|pressure`, `--ic-wtposition`, `--ic-pressure-head` | Initial condition |
 | `--no-spinup`, `--spinup-cycles`, `--spinup-year` | Spin-up |
 | `--forcing`, `--etp-ts-column` | ETp source / wet-dry bound |
-| `--eta-net-neg-mode {etp,gross,off}` | Handling of the "net = rain − ETp < 0" ETa artefact |
+| `--eta-net-neg-mode {gross,etp,off}` | Patched ETa when ETp > rain: min(ETp, raw + rain) (default), ETp, or raw |
 | `--debug` | Extra stdout diagnostics (LAI NaN checks, per-catchment LAI coverage). Off by default; not forwarded by the batch runner. |
 
 ### 1.4 Quick start

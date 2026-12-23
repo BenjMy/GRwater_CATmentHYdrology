@@ -50,6 +50,11 @@ also get a DOI (§1 of the README).
   metrics compare every other variant with that control. `[<hyp>.validation]` now overrides `[validation]` per hypothesis.
 
 ### Changed
+- `--eta-net-neg-mode` now defaults to `gross` (was `etp`), in `run_cathy_lai.py`, `synthetic_ksfire_LAI.py` and
+  `apply_eta_artefact_floor` (`ETA_NET_NEG_MODE_DEFAULT` in `pipeline_config.py`). On days with ETp > rain,
+  `ACT. ETRA_patched` is min(ETp, `ACT. ETRA` + rain) instead of ETp, which overwrote soil-limited days. Days with
+  rain >= ETp, `ACT. ETRA` and the CATHY simulation do not change. Outputs of earlier runs keep the old column, and
+  a run interrupted before this change resumes only with `--eta-net-neg-mode etp`.
 - `test_hypotheses.py` brought up to date: hyp5/hyp6 counts, hyp3 no-spin-up controls after the
   spin-up change, fake driver patched through `_run_tee`.
 - `lib/` file names follow role prefixes (old names kept as shims: same module object on import,
