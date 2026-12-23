@@ -84,6 +84,8 @@ scf = ["0", "1"]
 pmin = ["-15", "-150", "-1e35"]
 
 # ── hyp3: initial condition and spin-up ─────────────────────────────────────────
+# ic-wtposition is the depth below the surface (INDP=4); the soil is 3 m thick, so wt10 starts
+# hydrostatic with the water table 7 m under the base (closed bottom: no water comes from there).
 [hyp3_ic]
 description = "Initial pressure head / water-table depth (all spun up), plus two no-spin-up controls"
 variants = [

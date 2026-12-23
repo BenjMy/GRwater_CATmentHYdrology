@@ -271,6 +271,7 @@ def setup_dem(simu, raster_DEM_masked: np.ndarray,
               show: bool = False, backend: str = "scf_lai") -> None:
     """Feed DEM into CATHY preprocessing inputs and optionally show 3-D terrain."""
     from pipeline_backend import get_backend
+    from pipeline_config import MESH_IVERT
     get_backend(backend).prepare_layers(simu, delta_x, delta_y)
     simu.update_prepo_inputs(
         xllcorner=xllcorner,
@@ -278,8 +279,7 @@ def setup_dem(simu, raster_DEM_masked: np.ndarray,
         DEM=raster_DEM_masked,
         delta_x=delta_x,
         delta_y=delta_y,
-        ivert=1,
-        #base=30,
+        ivert=MESH_IVERT,
     )
     get_backend(backend).prepare_mesh(simu)
     if show:

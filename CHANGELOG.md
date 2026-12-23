@@ -50,6 +50,13 @@ also get a DOI (§1 of the README).
   metrics compare every other variant with that control. `[<hyp>.validation]` now overrides `[validation]` per hypothesis.
 
 ### Changed
+- Agramon soil is now 3 m thick everywhere: `setup_dem` uses CATHY `IVERT=0` (`MESH_IVERT` in
+  `pipeline_config.py`). It was `IVERT=1`, a flat base 3 m below the lowest surface point, so plot 3 had 3 to 66 m
+  of soil and the "0.5 m" top layer of the 2-layer runs was 0.5 to 12 m thick. Logged as `ivert` (empty = 1), part
+  of the run identity, the skip checks, the hypothesis manifest and the checkpoint, so older runs are rerun, not reused.
+  Test on plot 3 (PMIN -150 m): post-fire ETa changes by 1 % in the 1-layer runs, 2 % in the 2-layer control.
+- A run with a month that CATHY did not solve to its end, or that has NaN pressure heads, now ends as `failed`
+  (outputs are kept). Before, it was logged as finished (hyp3 `wt3` and `wt10`: no month solved).
 - `--eta-net-neg-mode` now defaults to `gross` (was `etp`), in `run_cathy_lai.py`, `synthetic_ksfire_LAI.py` and
   `apply_eta_artefact_floor` (`ETA_NET_NEG_MODE_DEFAULT` in `pipeline_config.py`). On days with ETp > rain,
   `ACT. ETRA_patched` is min(ETp, `ACT. ETRA` + rain) instead of ETp, which overwrote soil-limited days. Days with
@@ -69,6 +76,8 @@ also get a DOI (§1 of the README).
   `run_all_hypotheses`, `run_paper_scenarios` unchanged. Output file names (e.g. `recovery_metrics.csv`) unchanged.
 
 ### Fixed
+- `--ic-wtposition` is now the water-table depth below the surface, as documented (`INDP=4`). It was passed with
+  `INDP=3`, a height above the base of the soil. Runs with `--ic-mode wt` need a rerun.
 - LAI → vegetation-class thresholds: default `[1.0, 1.5, 2.0, 2.5]` → `[0.25, 0.35, 0.45, 0.55]`
   (`agramon_config.LAI_THRESHOLDS`). Agramon Sentinel-2 LAI is ~0.1-0.7 m² m⁻², so with the old values
   every cell was class 1 in every month and LAI never changed ZROOT / Feddes (the "wrong monthly LAI in

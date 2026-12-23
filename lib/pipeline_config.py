@@ -375,6 +375,16 @@ class ForcingMode:
 
 
 # ─────────────────────────────────────────────────────────────
+# Mesh geometry
+# ─────────────────────────────────────────────────────────────
+# CATHY's IVERT: 0 = base parallel to the surface, so the soil is ``base`` (3 m) thick everywhere;
+# 1 = flat base ``base`` below the lowest surface point, i.e. 3 to 66 m of soil on Agramon plot 3.
+# Runs logged before the ``ivert`` column existed used 1.
+MESH_IVERT = 0
+LEGACY_MESH_IVERT = 1
+
+
+# ─────────────────────────────────────────────────────────────
 # Boundary / initial conditions (REFACTORING.md 2.9)
 # ─────────────────────────────────────────────────────────────
 @dataclass(frozen=True)
@@ -384,7 +394,8 @@ class BCConfig:
     ``args.*`` reads).
 
     Units: fluxes in m/s, negative = water leaving the domain (Neumann);
-    ``ic_wtposition`` is the water-table depth below the surface (m, >= 0);
+    ``ic_wtposition`` is the water-table depth below the surface (m, >= 0; INDP=4, since INDP=3
+    measures a height above the base of the soil). It may lie below the base of the mesh;
     ``ic_pressure_head`` is a uniform pressure head (m, negative = unsaturated).
     ``outlet_side`` is None for auto-detection from the DEM.
     """
@@ -415,7 +426,7 @@ class BCConfig:
     @property
     def ic_label(self) -> str:
         if self.ic_mode == "wt":
-            return f"WT depth {self.ic_wtposition} m (INDP=3)"
+            return f"WT depth {self.ic_wtposition} m (INDP=4)"
         return f"uniform pressure head {self.ic_pressure_head} m (INDP=0)"
 
     @property
@@ -428,4 +439,4 @@ class BCConfig:
         if self.ic_mode == "pressure":
             simu.update_ic(INDP=0, pressure_head_ini=self.ic_pressure_head)
         else:
-            simu.update_ic(INDP=3, WTPOSITION=self.ic_wtposition)
+            simu.update_ic(INDP=4, WTPOSITION=self.ic_wtposition)

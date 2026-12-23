@@ -69,7 +69,7 @@ Scenario folders are self-describing, e.g. `scenario_7_plot2_outlet-free_bottom-
 | `--pcana --pcref --pcwlt --pz --omgc`, `--feddes-crop` | Feddes parameters (`FP_map`) |
 | `--permx`, `--permy-ratio`, `--permz-ratio` | Saturated Ks override |
 | `--outlet-flux`, `--bottom-flux` | Lateral outlet / bottom Neumann flux (0 closed, negative draining) |
-| `--ic-mode wt\|pressure`, `--ic-wtposition`, `--ic-pressure-head` | Initial condition |
+| `--ic-mode wt\|pressure`, `--ic-wtposition`, `--ic-pressure-head` | Initial condition (`--ic-wtposition` = water-table depth below the surface, m) |
 | `--no-spinup`, `--spinup-cycles`, `--spinup-year` | Spin-up |
 | `--forcing`, `--etp-ts-column` | ETp source / wet-dry bound |
 | `--eta-net-neg-mode {gross,etp,off}` | Patched ETa when ETp > rain: min(ETp, raw + rain) (default), ETp, or raw |

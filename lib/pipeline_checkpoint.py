@@ -25,6 +25,7 @@ import pickle
 import shutil
 from pathlib import Path
 
+from pipeline_config import MESH_IVERT
 from pipeline_log import get_logger
 
 log = get_logger(__name__)
@@ -54,6 +55,7 @@ def fingerprint(args, input_files=()) -> tuple[str, dict]:
     """``(16-char id, description)`` of a run: its options and the content of its input files."""
     desc = {
         "version": CHECKPOINT_VERSION,
+        "mesh_ivert": MESH_IVERT,        # a saved pressure head belongs to one mesh
         "options": {k: v for k, v in sorted(vars(args).items()) if k not in IGNORED_OPTIONS},
         "inputs": {Path(f).name: file_hash(f) for f in input_files},
     }

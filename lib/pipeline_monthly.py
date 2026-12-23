@@ -165,6 +165,10 @@ def read_psi_month(simu, dt, psi_records, month_stats, monthly_dir, md_log, t_mo
             # on the next iteration (len(psi_records) > 0 guard still holds).
         else:
             log.info(f"  time index ic: {last_psi_t} ✓ (t_month[-1]: {last_month_t})")
+            if df_psi.isna().any(axis=None):
+                solver_status = "⚠ diverged (NaN in psi)"
+                log.warning(f"  WARNING: NaN in PSI for {dt:%Y-%m}: the solver diverged.")
+                md_log.warn(f"{dt:%Y-%m}: solver diverged (NaN in PSI).")
             df_psi["datetime"] = cathy_utils.change_x2date(df_psi.index, dt)
             psi_month_df = (
                 df_psi.reset_index(drop=True)
@@ -194,6 +198,15 @@ def read_psi_month(simu, dt, psi_records, month_stats, monthly_dir, md_log, t_mo
         md_log.warn(f"{dt:%Y-%m}: could not read PSI ({exc}) — "
                      f"keeping last known state.")
     return psi_month_df, solver_status
+
+
+def check_all_months_solved(stats_records) -> None:
+    """Raise when a month was not solved up to its end (``solver_status`` other than OK), so that
+    the run is logged as failed instead of finished. Its outputs stay on disk."""
+    bad = [str(r.get("month")) for r in stats_records if "OK" not in str(r.get("solver_status"))]
+    if bad:
+        raise RuntimeError(f"{len(bad)} of {len(stats_records)} months not solved "
+                           f"(first: {bad[0]}); see solver_status in monthly_stats.csv")
 
 
 def report_month_stats(dt, month_stats, solver_status, md_log, stats_records, out_dir):

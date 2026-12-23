@@ -250,6 +250,7 @@ def _lai_key(v: "Variant") -> str:
 def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=(),
                  post_plots=False, stop_on_error=False) -> dict:
     """Run the variants (skipping finished ones); returns the updated manifest."""
+    from pipeline_config import LEGACY_MESH_IVERT, MESH_IVERT
     manifest = load_manifest(study)
     study.mkdir(parents=True, exist_ok=True)
     for v in h.variants:
@@ -258,12 +259,17 @@ def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=()
         done = manifest.get(v.name, {})
         sim_dir = entry_sim_dir(study, done)
         lai_key = _lai_key(v)
+        old_ivert = done.get("ivert", LEGACY_MESH_IVERT)
         if not force and done.get("status") == "ok" and sim_dir and (sim_dir / "et_output.nc").exists():
-            if done.get("lai_thresholds", LEGACY_LAI_KEY) == lai_key:
+            if old_ivert != MESH_IVERT:
+                print(f"[{h.key}] {v.name}: finished run used another mesh (IVERT={old_ivert}, "
+                      f"now {MESH_IVERT}) -> rerun")
+            elif done.get("lai_thresholds", LEGACY_LAI_KEY) == lai_key:
                 print(f"[{h.key}] {v.name}: already done -> {sim_dir.name} (use --force to rerun)")
                 continue
-            print(f"[{h.key}] {v.name}: finished run used LAI thresholds "
-                  f"{done.get('lai_thresholds', LEGACY_LAI_KEY)}, now {lai_key} -> rerun")
+            else:
+                print(f"[{h.key}] {v.name}: finished run used LAI thresholds "
+                      f"{done.get('lai_thresholds', LEGACY_LAI_KEY)}, now {lai_key} -> rerun")
         cmd = variant_command(h, v, study, extra, post_plots)
         print(f"\n[{h.key}] {v.name}\n  " + " ".join(cmd), flush=True)
         before = _scenario_dirs(study / "prj")
@@ -274,7 +280,7 @@ def run_variants(h: Hypothesis, study: Path, *, only=None, force=False, extra=()
         new = sorted(_scenario_dirs(study / "prj") - before, key=lambda p: p.stat().st_mtime)
         ok = rc == 0 and bool(new)
         manifest[v.name] = {"group": v.group, "args": v.args, "lai_thresholds": lai_key,
-                            "returncode": rc,
+                            "ivert": MESH_IVERT, "returncode": rc,
                             "status": "ok" if ok else "failed",
                             "sim_dir": new[-1].relative_to(study / "prj").as_posix() if new else None,
                             "seconds": round(time.time() - t0)}
