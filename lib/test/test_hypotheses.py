@@ -28,7 +28,7 @@ import hyp_common as H
 
 EXPECTED = {"hyp1_layers_Ks": 9, "hyp2_LAI_SCF": 6, "hyp3_ic": 9, "hyp4_SW": 3, "hyp5_nofire": 2,
             "hyp6_ks_fire": 10, "hyp7_withIrr": 2,
-            "hyp8_SCF_fixed": 5, "hyp9_SCF_lai": 3, "hyp10_deep_water": 6}
+            "hyp8_SCF_fixed": 5, "hyp9_SCF_lai": 3, "hyp10_deep_water": 9}
 hyps = H.load_hypotheses()
 assert {k: len(h.variants) for k, h in hyps.items()} == EXPECTED, hyps.keys()
 

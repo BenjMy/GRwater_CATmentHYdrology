@@ -365,7 +365,7 @@ Each hypothesis is one Python file reading its table of `lib/hypotheses.toml`:
 | `hyp4_SW.py` | ETp forcing: wet vs dry Shuttleworth-Wallace, satellite ETp | 3 |
 | `hyp8_SCF_fixed.py` | SCF 0/0.25/0.5/0.75/1 on the CATHY_SCF_LAI sources | 5 |
 | `hyp9_SCF_lai.py` | SCF = 1 - exp(-k LAI) recalculated monthly, plus a no-fire LAI control | 3 |
-| `hyp10_deep_water.py` | water table at / below the 3 m soil or inflow from below, dry/wet ETp by season | 6 |
+| `hyp10_deep_water.py` | water table at / below the 3 m soil or inflow from below, dry/wet ETp by season, SCF 0.5 and 0.75 | 9 |
 
 ```bash
 python run_all_hypotheses.py --dry-run          # list every run + variant-matrix figure, runs nothing
