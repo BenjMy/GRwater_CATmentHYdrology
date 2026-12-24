@@ -203,6 +203,9 @@ control_variant = "lai_k0.5_nofire"
 # 2 m keeps it from running to the foot of the closed slope; 0.6 mm/day floods the slope before the fire.
 # SCF < 1 lets part of the ETp evaporate from the soil (SCF 1 transpires too much). dtmax 5000 s: SCF 0.5
 # diverges in October 2018 with the default 10000 s.
+# Roots after the fire are also an ASSUMPTION (no field data). roots1: 1 m instead of 0.3 m on the burned slope.
+# resprout: plants keep their 3 m roots and only the cover changes, SCF = 1 - exp(-4 LAI); k = 4 is chosen
+# to give SCF of about 0.7 before the fire, not measured.
 [hyp10_deep_water]
 description = "Water table at / below the base or inflow from below, and dry/wet ETp by season"
 variants = [
@@ -215,6 +218,10 @@ variants = [
   { name = "wt3_scf0.75",        group = "water table, SCF < 1", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000" },
   { name = "wt3_scf0.75_nofire", group = "water table, SCF < 1, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000", lai-scenario = "nofire" },
   { name = "wt3_scf0.5",         group = "water table, SCF < 1", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.5", dtmax = "5000" },
+  { name = "wt3_scf0.75_roots1",        group = "water table, 1 m roots after the fire", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000", zroot-factors = ["1.0", "3.0", "3.0", "3.0", "3.0"] },
+  { name = "wt3_scf0.75_roots1_nofire", group = "water table, 1 m roots after the fire, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000", zroot-factors = ["1.0", "3.0", "3.0", "3.0", "3.0"], lai-scenario = "nofire" },
+  { name = "wt3_resprout",              group = "water table, resprouting plants", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "4", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"] },
+  { name = "wt3_resprout_nofire",       group = "water table, resprouting plants, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "4", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], lai-scenario = "nofire" },
 ]
 [hyp10_deep_water.base]
 forcing = "etp"
