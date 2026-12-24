@@ -55,6 +55,8 @@ also get a DOI (§1 of the README).
   of soil and the "0.5 m" top layer of the 2-layer runs was 0.5 to 12 m thick. Logged as `ivert` (empty = 1), part
   of the run identity, the skip checks, the hypothesis manifest and the checkpoint, so older runs are rerun, not reused.
   Test on plot 3 (PMIN -150 m): post-fire ETa changes by 1 % in the 1-layer runs, 2 % in the 2-layer control.
+- hyp3 water-table starts: `wt5` replaces `wt0.5`, `wt1` and `wt3`, and `wt5_nospinup` replaces `wt1_nospinup`
+  (7 variants, was 9). Starts at 1, 2.5 and 3 m do not solve on the 3 m soil.
 - A run with a month that CATHY did not solve to its end, or that has NaN pressure heads, now ends as `failed`
   (outputs are kept). Before, it was logged as finished (hyp3 `wt3` and `wt10`: no month solved).
 - `--eta-net-neg-mode` now defaults to `gross` (was `etp`), in `run_cathy_lai.py`, `synthetic_ksfire_LAI.py` and
