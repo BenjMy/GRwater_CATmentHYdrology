@@ -191,3 +191,46 @@ pmin = "-150"
 scf-mode = "lai"
 [hyp9_SCF_lai.validation]
 control_variant = "lai_k0.5_nofire"
+
+# ── hyp10: water below the roots, and seasonal ETp ──────────────────────────────
+# Can water from below close the summer gap with the satellite ETa (ET-gf)? The satellite ETa exceeds
+# the forcing rain by about 0.6 mm/day before the fire and 0.2 after it. That water is an ASSUMPTION,
+# tuned to ET-gf: no field data on springs, wells or soil moisture support it.
+# Roots reach the base of the 3 m soil for LAI classes 2-5 and 0.3 m for class 1 (burned slope).
+# bottom-head: pressure head held at the base (0 = water table at 3 m, -1 = 1 m below the base).
+# inflow: 5e-9 m/s = 0.43 mm/day, 2.3e-9 = 0.2 mm/day, entering through the base. The tighter soil below
+# 2 m keeps it from running to the foot of the closed slope; 0.6 mm/day floods the slope before the fire.
+# SCF < 1 lets part of the ETp evaporate from the soil (SCF 1 transpires too much). dtmax 5000 s: SCF 0.5
+# diverges in October 2018 with the default 10000 s.
+# Roots after the fire are also an ASSUMPTION (no field data). roots1: 1 m instead of 0.3 m on the burned slope.
+# resprout: plants keep their 3 m roots and only the cover changes, SCF = 1 - exp(-4 LAI); k = 4 is chosen
+# to give SCF of about 0.7 before the fire, not measured.
+# loam: resprouting plants on a finer soil (Carsel and Parrish 1988 loam). The default soil is very coarse
+# (1/alpha 3 cm), so rain drains before it evaporates: too much transpiration, too little evaporation.
+# pz = -3 puts more of the root uptake at depth. The texture at Agramon is not known; k and pz are tuned.
+[hyp10_deep_water]
+description = "Water table at / below the base or inflow from below, and dry/wet ETp by season"
+variants = [
+  { name = "no_deep_water",  group = "closed base" },
+  { name = "wt3",            group = "water table", bottom-head = "0" },
+  { name = "wt4",            group = "water table", bottom-head = "-1" },
+  { name = "inflow",         group = "inflow",      bottom-flux = "5e-9", bottom-flux-postfire = "2.3e-9", permx-bottom = "5e-8", ks-layer-depth = "2.0" },
+  { name = "wt3_nofire",     group = "water table, no-fire LAI", bottom-head = "0", lai-scenario = "nofire" },
+  { name = "wt3_seasonETp",  group = "water table, seasonal ETp", bottom-head = "0", forcing = "etp_ts", etp-dry-months = ["10", "11", "12", "1", "2", "3", "4", "5"] },
+  { name = "wt3_scf0.75",        group = "water table, SCF < 1", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000" },
+  { name = "wt3_scf0.75_nofire", group = "water table, SCF < 1, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000", lai-scenario = "nofire" },
+  { name = "wt3_scf0.5",         group = "water table, SCF < 1", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.5", dtmax = "5000" },
+  { name = "wt3_scf0.75_roots1",        group = "water table, 1 m roots after the fire", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000", zroot-factors = ["1.0", "3.0", "3.0", "3.0", "3.0"] },
+  { name = "wt3_scf0.75_roots1_nofire", group = "water table, 1 m roots after the fire, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000", zroot-factors = ["1.0", "3.0", "3.0", "3.0", "3.0"], lai-scenario = "nofire" },
+  { name = "wt3_resprout",              group = "water table, resprouting plants", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "4", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"] },
+  { name = "wt3_resprout_nofire",       group = "water table, resprouting plants, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "4", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], lai-scenario = "nofire" },
+  { name = "wt3_loam",                  group = "water table, loam", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3" },
+  { name = "wt3_loam_nofire",           group = "water table, loam, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3", lai-scenario = "nofire" },
+]
+[hyp10_deep_water.base]
+forcing = "etp"
+pmin = "-150"
+ic-pressure-head = "-3"
+zroot-factors = ["0.3", "3.0", "3.0", "3.0", "3.0"]
+[hyp10_deep_water.validation]
+control_variant = "wt3_nofire"

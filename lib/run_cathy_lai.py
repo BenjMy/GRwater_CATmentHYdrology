@@ -50,7 +50,7 @@ import shutil
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
@@ -109,6 +109,8 @@ from pipeline_config import (
     scf_label_for,
     scf_mode_key,
     feddes_params_from_args,
+    vg_params_from_args,
+    vg_tag,
     scf_type,
     zroot_factors_from_args,
     lai_thresholds_key,
@@ -306,6 +308,22 @@ def _parse_args() -> argparse.Namespace:
              "effect when --permx is set."
     )
 
+    soil.add_argument(
+        "--vg-n", type=float, default=None, metavar="N",
+        help="Van Genuchten n (> 1) of the whole soil (SPP column VGNCELL). Default: pyCATHY "
+             "default (1.46)."
+    )
+    soil.add_argument(
+        "--vg-theta-r", type=float, default=None, metavar="FRACTION",
+        help="Van Genuchten residual water content (m3/m3) of the whole soil (SPP column "
+             "VGRMCCELL); must stay below the porosity. Default: pyCATHY default (0.15)."
+    )
+    soil.add_argument(
+        "--vg-psi-s", type=float, default=None, metavar="M",
+        help="Van Genuchten 1/alpha (m, > 0) of the whole soil (SPP column VGPSATCELL). Small = "
+             "coarse soil that drains fast. Default: pyCATHY default (0.03125)."
+    )
+
     bc = p.add_argument_group("Boundary conditions")
     bc.add_argument("--outlet-flux", type=float, default=0.0, metavar="M/S",
                     help="Prescribed Neumann outflow (m/s, negative = leaving "
@@ -333,6 +351,14 @@ def _parse_args() -> argparse.Namespace:
                          "to a volumetric rate (m^3/s) per node using the "
                          "DEM pixel area (res_x * res_y) — see "
                          "configure_boundary_conditions() for details.")
+
+    bc.add_argument("--bottom-head", type=float, default=None, metavar="M",
+                    help="Hold this pressure head (m) at every node of the mesh base: 0 = water "
+                         "table at the base, -1 = water table 1 m below it. Water enters or leaves "
+                         "as the soil needs. Excludes --bottom-flux. Default: closed base.")
+    bc.add_argument("--bottom-flux-postfire", type=float, default=None, metavar="M/S",
+                    help="Bottom flux from the fire month (--ks-fire-date) on; --bottom-flux then "
+                         "only applies before it and during the spin-up. Default: same flux throughout.")
 
     ic = p.add_argument_group("Initial conditions")
     ic.add_argument("--ic-mode", default="wt", choices=["wt", "pressure"],
@@ -385,6 +411,10 @@ def _parse_args() -> argparse.Namespace:
                        choices=["ET_0_wet", "ET_0_dry"],
                        help="ETp bound used as forcing (mm/day): ET_0_wet or "
                             "ET_0_dry column of agramon_treatments_ET.csv")
+    etpts.add_argument("--etp-dry-months", type=int, nargs="+", default=[], metavar="MONTH",
+                       choices=range(1, 13),
+                       help="Calendar months (1-12) that use ET_0_dry; the others use --etp-ts-column. "
+                            "Only with --forcing etp_ts, e.g. 10 11 12 1 2 3 4 5")
     etpts.add_argument("--etp-ts-feature-id", type=int, default=None, metavar="ID",
                        help="Treatment feature_id to use. Default: derived from "
                             "--dem-plot as feature_id = dem_plot - 1")
@@ -468,10 +498,25 @@ def _parse_args() -> argparse.Namespace:
         args.lai_thresholds = check_lai_thresholds(args.lai_thresholds)
     except ValueError as exc:
         p.error(f"--lai-thresholds: {exc}")
+    args.etp_dry_months = sorted(set(args.etp_dry_months))
+    if args.etp_dry_months and args.forcing != "etp_ts":
+        p.error("--etp-dry-months needs --forcing etp_ts")
+    if args.etp_dry_months and args.etp_ts_column == "ET_0_dry":
+        p.error("--etp-dry-months has no effect with --etp-ts-column ET_0_dry (the default): use ET_0_wet")
+    try:
+        BCConfig.from_args(args)
+    except ValueError as exc:
+        p.error(str(exc))
     if args.scf_mode == "lai" and args.cathy_backend != "scf_variable":
         p.error("--scf-mode lai needs --cathy-backend scf_variable")
     if args.scf_lai_k <= 0:
         p.error("--scf-lai-k must be positive")
+    if args.vg_n is not None and args.vg_n <= 1:
+        p.error("--vg-n must be above 1")
+    if args.vg_theta_r is not None and not 0 <= args.vg_theta_r < 1:
+        p.error("--vg-theta-r must be between 0 and 1")
+    if args.vg_psi_s is not None and args.vg_psi_s <= 0:
+        p.error("--vg-psi-s must be positive (1/alpha in m)")
     return args
 
 
@@ -632,6 +677,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
                 plot_id=args.dem_plot,
                 column=args.etp_ts_column,
                 feature_id=args.etp_ts_feature_id,
+                dry_months=args.etp_dry_months,
             )
         else:
             ds_etp = load_spatial_etp()
@@ -679,6 +725,10 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         cathy_backend=args.cathy_backend,
         scf_mode=scf_mode_key(args.scf_mode, args.scf_lai_k),
         ivert=MESH_IVERT,
+        bottom_head=args.bottom_head,
+        bottom_flux_postfire=args.bottom_flux_postfire,
+        etp_dry_months=args.etp_dry_months,
+        vg_n=args.vg_n, vg_theta_r=args.vg_theta_r, vg_psi_s=args.vg_psi_s,
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -696,7 +746,11 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             FOLDER_TAGS.get(args.cathy_backend, ""),
             (f"scf-{scf_mode_key(args.scf_mode, args.scf_lai_k).replace('_', '-')}"
              if args.scf_mode != "fixed" else
-             f"scf-{args.scf:g}" if args.cathy_backend == "scf_variable" else "")) if t),
+             f"scf-{args.scf:g}" if args.cathy_backend == "scf_variable" else ""),
+            ("" if args.bottom_head is None else f"bothead-{args.bottom_head:g}"),
+            ("" if args.bottom_flux_postfire is None else f"botflux-{args.bottom_flux:g}-{args.bottom_flux_postfire:g}"),
+            vg_tag(args),
+            ("etpdry-" + "-".join(map(str, args.etp_dry_months)) if args.etp_dry_months else "")) if t),
     )
 
     # ── Markdown run log ───────────────────────────────────────
@@ -737,6 +791,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             else f"PERMX={args.permx:.3e} m/s, PERMY ratio={args.permy_ratio}, "
                  f"PERMZ ratio={args.permz_ratio}"
         ),
+        "Van Genuchten override": vg_tag(args) or "pyCATHY default",
         "Feddes (FP_map) override": feddes_label,
         "Initial condition": BCConfig.from_args(args).ic_label,
         "DEM source (tif)": str(dem_tif_path),
@@ -1143,6 +1198,7 @@ def configure_model(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
         outlet_side=bc.outlet_side,
         bottom_flux=bc.bottom_flux,
         res_x=res_x, res_y=res_y,
+        bottom_head=bc.bottom_head,
     )
     md_log.meta({
         "Resolved outlet side": outlet_side,
@@ -1339,6 +1395,7 @@ class LoopState:
     veg_map_history: dict = field(default_factory=dict)
     lai_history: dict = field(default_factory=dict)
     stats_records: list = field(default_factory=list)
+    bottom_flux: Optional[float] = None    # last bottom flux written (--bottom-flux-postfire)
 
 
 def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
@@ -1399,6 +1456,7 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
                                  ks_layer_depth=args.ks_layer_depth,
                                  permy_ratio=args.permy_ratio,
                                  permz_ratio=args.permz_ratio,
+                                 **vg_params_from_args(args),
                                  pcana=feddes["pcana"], pcref=feddes["pcref"],
                                  pcwlt=feddes["pcwlt"], pz=feddes["pz"],
                                  omgc=feddes["omgc"],
@@ -1484,9 +1542,19 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
     # MAXVEG already fixed to N_VEG_CLASSES once before the loop; no
     # need to re-set it (to a mismatched value of 10) every month.
 
+    bc = BCConfig.from_args(args)
+    if bc.bottom_flux_postfire is not None:      # the flux changes at the fire (also after a resume)
+        flux = bc.bottom_flux_at(dt, args.ks_fire_date)
+        if flux != st.bottom_flux:
+            configure_boundary_conditions(simu, np.arange(0, 32 * 86400, 86400).tolist(),
+                                          outlet_flux=bc.outlet_flux, outlet_side=bc.outlet_side,
+                                          bottom_flux=flux, res_x=ms.res_x, res_y=ms.res_y)
+            st.bottom_flux = flux
     backend.run_month(simu, args.dtmin, args.dtmax, args.deltat)
 
     month_stats = {"month": f"{dt:%Y-%m}"}
+    if bc.bottom_flux_postfire is not None:
+        month_stats["bottom_flux_mm_day"] = flux * 8.64e7
     if permx_month is not None:
         month_stats["permx_mm_hr"] = float(permx_month) * 3.6e6
     if np.ndim(scf_month):

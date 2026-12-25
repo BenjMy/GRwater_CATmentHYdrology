@@ -211,6 +211,7 @@ def build_etp_ds_from_timeseries(
     source: str = "treatments",
     rain_var: str = "TP-DD",
     etp_var: str = "ET_0-gf",
+    dry_months=(),
 ) -> xr.Dataset:
     """
     Build an ETp dataset with the same (time, y, x) shape, coordinates and
@@ -235,6 +236,8 @@ def build_etp_ds_from_timeseries(
         Explicit treatment feature_id (overrides the plot_id rule).
     source : str
         ``"treatments"`` or ``"agramon_ET"``.
+    dry_months : iterable of int
+        Calendar months (1-12) that use ``ET_0_dry`` instead of ``column``.
     """
     fid = int(feature_id) if feature_id is not None else int(plot_id) - 1
 
@@ -250,6 +253,9 @@ def build_etp_ds_from_timeseries(
         raise ValueError(f"Column {column!r} not in df (columns: {list(sel.columns)})")
 
     series = sel.set_index("t")[column]
+    if len(dry_months):
+        dry = series.index.month.isin([int(m) for m in dry_months])
+        series = series.where(~dry, sel.set_index("t")["ET_0_dry"])
     if series.index.has_duplicates:
         raise ValueError(f"Duplicate dates for feature_id={fid} in column {column!r}")
 

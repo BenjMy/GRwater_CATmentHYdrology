@@ -319,6 +319,21 @@ def feddes_params_from_args(args: argparse.Namespace) -> dict[str, float | None]
     }
 
 
+def vg_params_from_args(args: argparse.Namespace) -> dict[str, float | None]:
+    """Van Genuchten overrides (--vg-n / --vg-theta-r / --vg-psi-s) as ``update_soil_for_active_zones``
+    takes them; None keeps pyCATHY's own value."""
+    return {"vgncell": getattr(args, "vg_n", None),
+            "vgrmccell": getattr(args, "vg_theta_r", None),
+            "vgpsatcell": getattr(args, "vg_psi_s", None)}
+
+
+def vg_tag(args: argparse.Namespace) -> str:
+    """Run-folder tag of the van Genuchten overrides, e.g. 'vg-n1.56-r0.078-psi0.278' ('' when unused)."""
+    parts = [f"{k}{v:g}" for k, v in zip(("n", "r", "psi"), vg_params_from_args(args).values())
+             if v is not None]
+    return "-".join(["vg", *parts]) if parts else ""
+
+
 # ── Forcing mode (replaces the former module globals, REFACTORING.md 2.13) ─────
 #   "era5"   -> ERA5 point series (deprecated, quick-test only)
 #   "etp"    -> satellite ETp raster + satellite rain raster (PathET files)
@@ -398,6 +413,10 @@ class BCConfig:
     measures a height above the base of the soil). It may lie below the base of the mesh;
     ``ic_pressure_head`` is a uniform pressure head (m, negative = unsaturated).
     ``outlet_side`` is None for auto-detection from the DEM.
+    ``bottom_head`` is a pressure head (m) held at every base node (Dirichlet): 0 = water table at
+    the base, -1 = water table 1 m below it, None = no fixed head. It cannot be combined with a
+    bottom flux. ``bottom_flux_postfire`` replaces ``bottom_flux`` from the fire month on
+    (None = same flux throughout).
     """
     outlet_flux: float = 0.0
     outlet_side: Optional[str] = None
@@ -405,8 +424,12 @@ class BCConfig:
     ic_mode: str = "wt"
     ic_wtposition: float = 1.0
     ic_pressure_head: float = -10.0
+    bottom_head: Optional[float] = None
+    bottom_flux_postfire: Optional[float] = None
 
     def __post_init__(self):
+        if self.bottom_head is not None and (self.bottom_flux or self.bottom_flux_postfire):
+            raise ValueError("--bottom-head and --bottom-flux / --bottom-flux-postfire exclude each other")
         sides = ("xmin_bound", "xmax_bound", "ymin_bound", "ymax_bound")
         if self.ic_mode not in ("wt", "pressure"):
             raise ValueError(f"ic_mode must be 'wt' or 'pressure', got {self.ic_mode!r}")
@@ -421,7 +444,17 @@ class BCConfig:
         return cls(outlet_flux=args.outlet_flux, outlet_side=args.outlet_side,
                    bottom_flux=args.bottom_flux, ic_mode=args.ic_mode,
                    ic_wtposition=args.ic_wtposition,
-                   ic_pressure_head=args.ic_pressure_head)
+                   ic_pressure_head=args.ic_pressure_head,
+                   bottom_head=getattr(args, "bottom_head", None),
+                   bottom_flux_postfire=getattr(args, "bottom_flux_postfire", None))
+
+    def bottom_flux_at(self, dt, fire_date) -> float:
+        """Bottom flux (m/s) of the calendar month ``dt``; ``dt=None`` is the spin-up."""
+        if self.bottom_flux_postfire is None or dt is None:
+            return self.bottom_flux
+        import pandas as pd
+        month, fire = pd.Timestamp(dt).to_period("M"), pd.Timestamp(fire_date).to_period("M")
+        return self.bottom_flux_postfire if month >= fire else self.bottom_flux
 
     @property
     def ic_label(self) -> str:
@@ -431,6 +464,10 @@ class BCConfig:
 
     @property
     def bottom_label(self) -> str:
+        if self.bottom_head is not None:
+            return f"fixed pressure head {self.bottom_head:g} m"
+        if self.bottom_flux_postfire is not None:
+            return f"{self.bottom_flux:.1e} m/s, {self.bottom_flux_postfire:.1e} m/s after the fire"
         return (f"{self.bottom_flux:.1e} m/s" if self.bottom_flux != 0.0
                 else "disabled (closed)")
 

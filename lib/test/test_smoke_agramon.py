@@ -1027,6 +1027,96 @@ def test_agramon_monthly_psi_and_stats():
     assert stats[0]["solver_status"] == "✓ OK" and any("psi mean" in b for b in log.b)
 
 
+def test_van_genuchten_options():
+    """--vg-n, --vg-theta-r, --vg-psi-s: parsing, folder tag, run identity."""
+    import contextlib, io
+    import pipeline_config as C, runs_registry as REG, run_cathy_lai as A
+    old = sys.argv
+    try:
+        for argv in (["--vg-n", "1"], ["--vg-theta-r", "1.2"], ["--vg-psi-s", "0"]):
+            sys.argv = ["x", *argv]
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    A._parse_args()
+                except SystemExit as e:
+                    assert e.code == 2
+                else:
+                    raise AssertionError(f"{argv} must be refused")
+        sys.argv = ["x"]
+        a = A._parse_args()
+        assert C.vg_tag(a) == "" and set(C.vg_params_from_args(a).values()) == {None}
+        sys.argv = ["x", "--vg-n", "1.56", "--vg-theta-r", "0.078", "--vg-psi-s", "0.278"]
+        a = A._parse_args()
+        assert C.vg_tag(a) == "vg-n1.56-r0.078-psi0.278"
+        assert C.vg_params_from_args(a) == {"vgncell": 1.56, "vgrmccell": 0.078, "vgpsatcell": 0.278}
+    finally:
+        sys.argv = old
+    base = REG.param_hash({})
+    assert REG.param_hash({"vg_n": None, "vg_psi_s": None}) == base
+    assert len({base, REG.param_hash({"vg_n": 1.56}), REG.param_hash({"vg_theta_r": 0.078}),
+                REG.param_hash({"vg_psi_s": 0.278})}) == 4
+
+
+def test_deep_water_options():
+    """--bottom-head, --bottom-flux-postfire, --etp-dry-months."""
+    import contextlib, io
+    import xarray as xr
+    import pipeline_config as C, pipeline_mesh as PM, runs_registry as REG, run_cathy_lai as A
+    from pipeline_forcing import build_etp_ds_from_timeseries
+    bc = C.BCConfig(bottom_flux=7e-9, bottom_flux_postfire=2e-9)
+    assert bc.bottom_flux_at(None, "2020-07-01") == 7e-9, "spin-up uses the pre-fire flux"
+    assert bc.bottom_flux_at("2020-06-15", "2020-07-01") == 7e-9
+    assert bc.bottom_flux_at("2020-07-01", "2020-07-10") == 2e-9, "whole fire month is post-fire"
+    assert C.BCConfig(bottom_flux=7e-9).bottom_flux_at("2021-01-01", "2020-07-01") == 7e-9
+    assert C.BCConfig(bottom_head=0.0).bottom_label == "fixed pressure head 0 m"
+
+    old = sys.argv
+    try:
+        for argv in (["--bottom-head", "0", "--bottom-flux", "1e-9"], ["--forcing", "etp", "--etp-dry-months", "1"],
+                     ["--forcing", "etp_ts", "--etp-dry-months", "1"]):
+            sys.argv = ["x", *argv]
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    A._parse_args()
+                except SystemExit as e:
+                    assert e.code == 2
+                else:
+                    raise AssertionError(f"{argv} must be refused")
+        sys.argv = ["x", "--forcing", "etp_ts", "--etp-ts-column", "ET_0_wet", "--etp-dry-months", "12", "1", "1",
+                    "--bottom-head=-1"]
+        a = A._parse_args()
+        assert a.etp_dry_months == [1, 12] and a.bottom_head == -1.0
+    finally:
+        sys.argv = old
+
+    base = REG.param_hash({})
+    assert REG.param_hash({"bottom_head": None, "etp_dry_months": None}) == base
+    assert len({base, REG.param_hash({"bottom_head": 0.0}), REG.param_hash({"bottom_head": -1.0}),
+                REG.param_hash({"bottom_flux_postfire": 0.0}), REG.param_hash({"etp_dry_months": "1,12"})}) == 5
+
+    days = pd.date_range("2020-05-30", "2020-10-02")
+    df = pd.DataFrame({"t": days, "source": "treatments", "feature_id": 2, "ET_0_wet": 4.0, "ET_0_dry": 1.0})
+    ds_rain = xr.Dataset({"rain": (("time", "y", "x"), np.zeros((len(days), 1, 1)))}, coords={"time": days})
+    etp = build_etp_ds_from_timeseries(df, ds_rain, plot_id=3, column="ET_0_wet", rain_var="rain",
+                                       dry_months=[10, 5])["ET_0-gf"][:, 0, 0].to_series()
+    assert (etp[etp.index.month.isin([5, 10])] == 1).all() and (etp["2020-06":"2020-09"] == 4).all()
+
+    # the base head goes to every base node, and an outlet node on the base gets no flux as well
+    calls = {}
+    bounds = pd.DataFrame({"time": [0, 0, 0, 1], "bot_bound": [False, True, True, True], "id_node": [0, 5, 6, 5]})
+    simu = types.SimpleNamespace(
+        mesh_bound_cond_df=bounds, grid3d={"mesh3d_nodes": None}, create_mesh_bounds_df=lambda *a: None,
+        get_outlet_side=lambda outlet_side=None: "left", get_outlet_node=lambda: 0,
+        compute_nodal_face_areas=lambda s: {0: 1.0, 5: 1.0}, check_neumann_flux_vs_ks=lambda *a, **k: None,
+        update_sfbc=lambda **k: None, update_nansfdirbc=lambda **k: calls.__setitem__("dir", k),
+        update_nansfneubc=lambda **k: calls.__setitem__("neu", k))
+    PM.configure_boundary_conditions(simu, [0, 1], outlet_flux=-1e-6, bottom_head=-1.0)
+    assert list(calls["dir"]["nodes"]) == [5, 6] and calls["dir"]["pressure_head"] == -1.0
+    assert list(calls["neu"]["nodes"]) == [0]
+    PM.configure_boundary_conditions(simu, [0, 1], outlet_flux=0.0)
+    assert calls["dir"]["no_flow"] and calls["neu"]["no_flow"]
+
+
 def test_agramon_monthly_prep_helpers():
     import os, tempfile, datetime as dtm
     import numpy as np

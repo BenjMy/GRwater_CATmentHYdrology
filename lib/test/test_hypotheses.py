@@ -28,7 +28,7 @@ import hyp_common as H
 
 EXPECTED = {"hyp1_layers_Ks": 9, "hyp2_LAI_SCF": 6, "hyp3_ic": 7, "hyp4_SW": 3, "hyp5_nofire": 2,
             "hyp6_ks_fire": 10, "hyp7_withIrr": 2,
-            "hyp8_SCF_fixed": 5, "hyp9_SCF_lai": 3}
+            "hyp8_SCF_fixed": 5, "hyp9_SCF_lai": 3, "hyp10_deep_water": 15}
 hyps = H.load_hypotheses()
 assert {k: len(h.variants) for k, h in hyps.items()} == EXPECTED, hyps.keys()
 
@@ -237,10 +237,14 @@ json.loads((bstudy / "manifest.json").read_text())
 
 # ── every hyp file exposes HYPOTHESIS + run ──
 for mod in ("hyp1_layers_Ks", "hyp2_LAI_SCF", "hyp3_ic", "hyp4_SW", "hyp5_nofire", "hyp6_ks_fire",
-            "hyp7_withIrr", "hyp8_SCF_fixed", "hyp9_SCF_lai",
+            "hyp7_withIrr", "hyp8_SCF_fixed", "hyp9_SCF_lai", "hyp10_deep_water",
             "run_all_hypotheses"):
     m = __import__(mod)
     if mod != "run_all_hypotheses":
         assert m.HYPOTHESIS in hyps and callable(m.run), mod
+
+import run_all_hypotheses as RA
+assert [h.key for h in RA.select(hyps, ["hyp1"])] == ["hyp1_layers_Ks"], "hyp1 must not select hyp10"
+assert [h.key for h in RA.select(hyps, ["hyp10"])] == ["hyp10_deep_water"]
 
 print("hypotheses test OK")

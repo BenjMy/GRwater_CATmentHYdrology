@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-run_all_hypotheses.py - run every hypothesis (hyp1..hyp9), validate vs EO-EB ETa and plot
+run_all_hypotheses.py - run every hypothesis (hyp1..hyp10), validate vs EO-EB ETa and plot
 =======================================================================================
-Calls hyp1_layers_Ks.py ... hyp9_SCF_lai.py (all defined in hypotheses.toml). Each hypothesis keeps its
+Calls hyp1_layers_Ks.py ... hyp10_deep_water.py (all defined in hypotheses.toml). Each hypothesis keeps its
 runs in its own study folder <out_root>/<hyp>/ ; a cross-hypothesis summary is written to
 <out_root>/summary_metrics.csv (skill + mean ETa / recharge / saturation + post-fire mm/yr per variant),
 summary_period_totals.csv and summary_skill.png.
@@ -26,7 +26,8 @@ from hyp_common import add_common_args, default_out_root, load_hypotheses, study
 
 HERE = Path(__file__).resolve().parent
 MODULES = ("hyp1_layers_Ks", "hyp2_LAI_SCF", "hyp3_ic", "hyp4_SW", "hyp5_nofire",
-           "hyp6_ks_fire", "hyp7_withIrr", "hyp8_SCF_fixed", "hyp9_SCF_lai")   # one file per hypothesis
+           "hyp6_ks_fire", "hyp7_withIrr", "hyp8_SCF_fixed", "hyp9_SCF_lai",
+           "hyp10_deep_water")   # one file per hypothesis
 
 
 def select(hyps: dict, only) -> list:
@@ -34,7 +35,9 @@ def select(hyps: dict, only) -> list:
         return list(hyps.values())
     chosen = []
     for tok in only:
-        hit = [h for k, h in hyps.items() if k == tok or k.startswith(tok)]
+        # "hyp1" is hyp1_*, not hyp10_*
+        hit = [h for k, h in hyps.items() if k == tok or (
+            k.startswith(tok) and not (tok[-1:].isdigit() and k[len(tok)].isdigit()))]
         if not hit:
             raise SystemExit(f"Unknown hypothesis '{tok}'. Available: {', '.join(hyps)}")
         chosen += [h for h in hit if h not in chosen]
