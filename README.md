@@ -119,6 +119,7 @@ full, current list):
 |---|---|---|
 | Simulation | `--start-year`, `--end-year` | forcing period (end exclusive) |
 | Simulation | `--zroot` | base root depth (m), scaled per vegetation zone |
+| Soil | `--vg-n`, `--vg-theta-r`, `--vg-psi-s` | van Genuchten n, residual water content and 1/alpha (m) of the whole soil; default: the very coarse pyCATHY soil (1.46, 0.15, 0.03125) |
 | Simulation | `--pmin` | minimum pressure-head threshold (m) |
 | Boundary conditions | `--outlet-flux`, `--outlet-side` | Neumann outflow on the topographically lowest mesh side (m/s); `--outlet-side` overrides auto-detection |
 | Boundary conditions | `--bottom-flux` | optional free-bottom-drainage-style Neumann outflow on the mesh base (m/s); `0.0` = closed/no-flow (default) |
@@ -365,7 +366,7 @@ Each hypothesis is one Python file reading its table of `lib/hypotheses.toml`:
 | `hyp4_SW.py` | ETp forcing: wet vs dry Shuttleworth-Wallace, satellite ETp | 3 |
 | `hyp8_SCF_fixed.py` | SCF 0/0.25/0.5/0.75/1 on the CATHY_SCF_LAI sources | 5 |
 | `hyp9_SCF_lai.py` | SCF = 1 - exp(-k LAI) recalculated monthly, plus a no-fire LAI control | 3 |
-| `hyp10_deep_water.py` | water table at / below the 3 m soil or inflow from below, dry/wet ETp by season, SCF 0.5 and 0.75, 1 m roots after the fire, resprouting plants | 13 |
+| `hyp10_deep_water.py` | water table at / below the 3 m soil or inflow from below, dry/wet ETp by season, SCF 0.5 and 0.75, 1 m roots after the fire, resprouting plants, loam soil | 15 |
 
 ```bash
 python run_all_hypotheses.py --dry-run          # list every run + variant-matrix figure, runs nothing

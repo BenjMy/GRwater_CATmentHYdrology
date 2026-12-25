@@ -319,6 +319,21 @@ def feddes_params_from_args(args: argparse.Namespace) -> dict[str, float | None]
     }
 
 
+def vg_params_from_args(args: argparse.Namespace) -> dict[str, float | None]:
+    """Van Genuchten overrides (--vg-n / --vg-theta-r / --vg-psi-s) as ``update_soil_for_active_zones``
+    takes them; None keeps pyCATHY's own value."""
+    return {"vgncell": getattr(args, "vg_n", None),
+            "vgrmccell": getattr(args, "vg_theta_r", None),
+            "vgpsatcell": getattr(args, "vg_psi_s", None)}
+
+
+def vg_tag(args: argparse.Namespace) -> str:
+    """Run-folder tag of the van Genuchten overrides, e.g. 'vg-n1.56-r0.078-psi0.278' ('' when unused)."""
+    parts = [f"{k}{v:g}" for k, v in zip(("n", "r", "psi"), vg_params_from_args(args).values())
+             if v is not None]
+    return "-".join(["vg", *parts]) if parts else ""
+
+
 # ── Forcing mode (replaces the former module globals, REFACTORING.md 2.13) ─────
 #   "era5"   -> ERA5 point series (deprecated, quick-test only)
 #   "etp"    -> satellite ETp raster + satellite rain raster (PathET files)

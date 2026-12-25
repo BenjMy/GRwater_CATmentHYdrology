@@ -1027,6 +1027,36 @@ def test_agramon_monthly_psi_and_stats():
     assert stats[0]["solver_status"] == "✓ OK" and any("psi mean" in b for b in log.b)
 
 
+def test_van_genuchten_options():
+    """--vg-n, --vg-theta-r, --vg-psi-s: parsing, folder tag, run identity."""
+    import contextlib, io
+    import pipeline_config as C, runs_registry as REG, run_cathy_lai as A
+    old = sys.argv
+    try:
+        for argv in (["--vg-n", "1"], ["--vg-theta-r", "1.2"], ["--vg-psi-s", "0"]):
+            sys.argv = ["x", *argv]
+            with contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    A._parse_args()
+                except SystemExit as e:
+                    assert e.code == 2
+                else:
+                    raise AssertionError(f"{argv} must be refused")
+        sys.argv = ["x"]
+        a = A._parse_args()
+        assert C.vg_tag(a) == "" and set(C.vg_params_from_args(a).values()) == {None}
+        sys.argv = ["x", "--vg-n", "1.56", "--vg-theta-r", "0.078", "--vg-psi-s", "0.278"]
+        a = A._parse_args()
+        assert C.vg_tag(a) == "vg-n1.56-r0.078-psi0.278"
+        assert C.vg_params_from_args(a) == {"vgncell": 1.56, "vgrmccell": 0.078, "vgpsatcell": 0.278}
+    finally:
+        sys.argv = old
+    base = REG.param_hash({})
+    assert REG.param_hash({"vg_n": None, "vg_psi_s": None}) == base
+    assert len({base, REG.param_hash({"vg_n": 1.56}), REG.param_hash({"vg_theta_r": 0.078}),
+                REG.param_hash({"vg_psi_s": 0.278})}) == 4
+
+
 def test_deep_water_options():
     """--bottom-head, --bottom-flux-postfire, --etp-dry-months."""
     import contextlib, io

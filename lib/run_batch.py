@@ -372,7 +372,8 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
         mask &= close(df["ivert"].fillna(LEGACY_MESH_IVERT), MESH_IVERT)
     elif MESH_IVERT != LEGACY_MESH_IVERT:
         mask &= False
-    for col in ("bottom_head", "bottom_flux_postfire", "etp_dry_months"):   # not batch options
+    for col in ("bottom_head", "bottom_flux_postfire", "etp_dry_months",
+                "vg_n", "vg_theta_r", "vg_psi_s"):   # not batch options
         if col in df.columns:
             mask &= df[col].isna()
     expected_ks = _ks_key(cfg)

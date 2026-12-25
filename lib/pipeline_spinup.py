@@ -15,7 +15,8 @@ import pandas as pd
 import xarray as xr
 
 from pipeline_backend import get_backend
-from pipeline_config import N_VEG_CLASSES, feddes_params_from_args, zroot_factors_from_args
+from pipeline_config import (N_VEG_CLASSES, feddes_params_from_args, vg_params_from_args,
+                             zroot_factors_from_args)
 from pipeline_forcing import subset_atmbc_for_month
 from pipeline_lai import (
     month_scf,
@@ -141,6 +142,7 @@ def run_spinup(
         ks_layer_depth=getattr(args, "ks_layer_depth", None),
         permy_ratio=args.permy_ratio,
         permz_ratio=args.permz_ratio,
+        **vg_params_from_args(args),
         pcana=_feddes["pcana"], pcref=_feddes["pcref"], pcwlt=_feddes["pcwlt"],
         pz=_feddes["pz"], omgc=_feddes["omgc"],
         feddes_crop=_feddes["feddes_crop"],

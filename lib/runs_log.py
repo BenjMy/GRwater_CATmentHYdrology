@@ -165,6 +165,9 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
                    bottom_head: float = None,
                    bottom_flux_postfire: float = None,
                    etp_dry_months: list = None,
+                   vg_n: float = None,
+                   vg_theta_r: float = None,
+                   vg_psi_s: float = None,
                    scf_mode: str = None) -> int:
     """Register parameters in the shared CSV log and return the sim_index.
 
@@ -207,7 +210,8 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
 
     ``ivert`` is the mesh geometry (pipeline_config.MESH_IVERT); an empty value means 1 (flat base).
 
-    ``bottom_head`` / ``bottom_flux_postfire`` / ``etp_dry_months`` ("10,11,12") are empty when unused.
+    ``bottom_head`` / ``bottom_flux_postfire`` / ``etp_dry_months`` ("10,11,12") are empty when unused,
+    like ``vg_n`` / ``vg_theta_r`` / ``vg_psi_s`` (van Genuchten overrides; empty = pyCATHY default).
     """
     params = {
         "start_year":   start_year,
@@ -249,6 +253,9 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
         "bottom_head":          bottom_head,
         "bottom_flux_postfire": bottom_flux_postfire,
         "etp_dry_months":       ",".join(map(str, etp_dry_months)) if etp_dry_months else None,
+        "vg_n":                 vg_n,
+        "vg_theta_r":           vg_theta_r,
+        "vg_psi_s":             vg_psi_s,
     }
     if uCATHY is not None:
         sim_index = uCATHY.log_simulation(log_path, params)

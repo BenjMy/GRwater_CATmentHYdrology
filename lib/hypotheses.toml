@@ -206,6 +206,9 @@ control_variant = "lai_k0.5_nofire"
 # Roots after the fire are also an ASSUMPTION (no field data). roots1: 1 m instead of 0.3 m on the burned slope.
 # resprout: plants keep their 3 m roots and only the cover changes, SCF = 1 - exp(-4 LAI); k = 4 is chosen
 # to give SCF of about 0.7 before the fire, not measured.
+# loam: resprouting plants on a finer soil (Carsel and Parrish 1988 loam). The default soil is very coarse
+# (1/alpha 3 cm), so rain drains before it evaporates: too much transpiration, too little evaporation.
+# pz = -3 puts more of the root uptake at depth. The texture at Agramon is not known; k and pz are tuned.
 [hyp10_deep_water]
 description = "Water table at / below the base or inflow from below, and dry/wet ETp by season"
 variants = [
@@ -222,6 +225,8 @@ variants = [
   { name = "wt3_scf0.75_roots1_nofire", group = "water table, 1 m roots after the fire, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf = "0.75", dtmax = "5000", zroot-factors = ["1.0", "3.0", "3.0", "3.0", "3.0"], lai-scenario = "nofire" },
   { name = "wt3_resprout",              group = "water table, resprouting plants", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "4", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"] },
   { name = "wt3_resprout_nofire",       group = "water table, resprouting plants, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "4", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], lai-scenario = "nofire" },
+  { name = "wt3_loam",                  group = "water table, loam", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3" },
+  { name = "wt3_loam_nofire",           group = "water table, loam, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3", lai-scenario = "nofire" },
 ]
 [hyp10_deep_water.base]
 forcing = "etp"

@@ -109,6 +109,8 @@ from pipeline_config import (
     scf_label_for,
     scf_mode_key,
     feddes_params_from_args,
+    vg_params_from_args,
+    vg_tag,
     scf_type,
     zroot_factors_from_args,
     lai_thresholds_key,
@@ -306,6 +308,22 @@ def _parse_args() -> argparse.Namespace:
              "effect when --permx is set."
     )
 
+    soil.add_argument(
+        "--vg-n", type=float, default=None, metavar="N",
+        help="Van Genuchten n (> 1) of the whole soil (SPP column VGNCELL). Default: pyCATHY "
+             "default (1.46)."
+    )
+    soil.add_argument(
+        "--vg-theta-r", type=float, default=None, metavar="FRACTION",
+        help="Van Genuchten residual water content (m3/m3) of the whole soil (SPP column "
+             "VGRMCCELL); must stay below the porosity. Default: pyCATHY default (0.15)."
+    )
+    soil.add_argument(
+        "--vg-psi-s", type=float, default=None, metavar="M",
+        help="Van Genuchten 1/alpha (m, > 0) of the whole soil (SPP column VGPSATCELL). Small = "
+             "coarse soil that drains fast. Default: pyCATHY default (0.03125)."
+    )
+
     bc = p.add_argument_group("Boundary conditions")
     bc.add_argument("--outlet-flux", type=float, default=0.0, metavar="M/S",
                     help="Prescribed Neumann outflow (m/s, negative = leaving "
@@ -493,6 +511,12 @@ def _parse_args() -> argparse.Namespace:
         p.error("--scf-mode lai needs --cathy-backend scf_variable")
     if args.scf_lai_k <= 0:
         p.error("--scf-lai-k must be positive")
+    if args.vg_n is not None and args.vg_n <= 1:
+        p.error("--vg-n must be above 1")
+    if args.vg_theta_r is not None and not 0 <= args.vg_theta_r < 1:
+        p.error("--vg-theta-r must be between 0 and 1")
+    if args.vg_psi_s is not None and args.vg_psi_s <= 0:
+        p.error("--vg-psi-s must be positive (1/alpha in m)")
     return args
 
 
@@ -704,6 +728,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         bottom_head=args.bottom_head,
         bottom_flux_postfire=args.bottom_flux_postfire,
         etp_dry_months=args.etp_dry_months,
+        vg_n=args.vg_n, vg_theta_r=args.vg_theta_r, vg_psi_s=args.vg_psi_s,
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -724,6 +749,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
              f"scf-{args.scf:g}" if args.cathy_backend == "scf_variable" else ""),
             ("" if args.bottom_head is None else f"bothead-{args.bottom_head:g}"),
             ("" if args.bottom_flux_postfire is None else f"botflux-{args.bottom_flux:g}-{args.bottom_flux_postfire:g}"),
+            vg_tag(args),
             ("etpdry-" + "-".join(map(str, args.etp_dry_months)) if args.etp_dry_months else "")) if t),
     )
 
@@ -765,6 +791,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             else f"PERMX={args.permx:.3e} m/s, PERMY ratio={args.permy_ratio}, "
                  f"PERMZ ratio={args.permz_ratio}"
         ),
+        "Van Genuchten override": vg_tag(args) or "pyCATHY default",
         "Feddes (FP_map) override": feddes_label,
         "Initial condition": BCConfig.from_args(args).ic_label,
         "DEM source (tif)": str(dem_tif_path),
@@ -1429,6 +1456,7 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
                                  ks_layer_depth=args.ks_layer_depth,
                                  permy_ratio=args.permy_ratio,
                                  permz_ratio=args.permz_ratio,
+                                 **vg_params_from_args(args),
                                  pcana=feddes["pcana"], pcref=feddes["pcref"],
                                  pcwlt=feddes["pcwlt"], pz=feddes["pz"],
                                  omgc=feddes["omgc"],

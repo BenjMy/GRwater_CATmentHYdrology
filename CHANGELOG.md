@@ -20,9 +20,12 @@ also get a DOI (§1 of the README).
   before it and in the spin-up. The applied flux is in `monthly_stats.csv` (`bottom_flux_mm_day`).
 - `--etp-dry-months M ...`: calendar months that use `ET_0_dry`, the others use `--etp-ts-column` (`--forcing etp_ts`).
 - These three are logged and part of the run identity only when used, so earlier runs keep their hash.
-- `hyp10_deep_water` (13 runs): water table at or below the 3 m soil, inflow from below, no-fire LAI, seasonal ETp,
+- `hyp10_deep_water` (15 runs): water table at or below the 3 m soil, inflow from below, no-fire LAI, seasonal ETp,
   SCF 0.75 (with its no-fire control) and 0.5, 1 m roots after the fire, and resprouting plants (3 m roots kept,
   SCF from LAI), the last two with their no-fire controls. Root depths are assumptions.
+  Loam soil with SCF from LAI (k 2) and deeper root uptake, burned and no-fire; the texture is an assumption too.
+- `--vg-n N`, `--vg-theta-r F`, `--vg-psi-s M` (1/alpha): van Genuchten parameters of the whole soil, in the spin-up
+  and every month. Logged and part of the run identity only when used.
 - `--cathy-backend scf_variable` (`pipeline_backend.ScfVariableBackend`): CATHY_SCF_LAI sources (pyCATHY version
   `SCF_variable`), pinned to commit `ca75d84`. `--scf` goes into the vegetation table (one SCF per class) and is
   checked in the soil file. `et_output.nc` holds `ACT. TRAN`, `ACT. EVAP` and their sum `ACT. ETRA`; negative
