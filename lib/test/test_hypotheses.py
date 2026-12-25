@@ -26,7 +26,7 @@ matplotlib.use("Agg")
 
 import hyp_common as H
 
-EXPECTED = {"hyp1_layers_Ks": 9, "hyp2_LAI_SCF": 6, "hyp3_ic": 9, "hyp4_SW": 3, "hyp5_nofire": 2,
+EXPECTED = {"hyp1_layers_Ks": 9, "hyp2_LAI_SCF": 6, "hyp3_ic": 7, "hyp4_SW": 3, "hyp5_nofire": 2,
             "hyp6_ks_fire": 10, "hyp7_withIrr": 2,
             "hyp8_SCF_fixed": 5, "hyp9_SCF_lai": 3, "hyp10_deep_water": 15}
 hyps = H.load_hypotheses()
@@ -46,9 +46,9 @@ cmd = H.variant_command(h2, next(v for v in h2.variants if v.args["pmin"] == "-1
 assert "--pmin=-1e35" in cmd and "--no-plots" in cmd
 assert cmd[cmd.index("--path2prj") + 1] == str(tmp / "prj")
 # hyp3 (spin-up on for all since 2026-12-18): only the two *_nospinup controls start cold
-ns3 = next(v for v in hyps["hyp3_ic"].variants if v.name == "wt1_nospinup")
+ns3 = next(v for v in hyps["hyp3_ic"].variants if v.name == "wt5_nospinup")
 assert "--no-spinup" in H.variant_command(hyps["hyp3_ic"], ns3, tmp)
-sp = next(v for v in hyps["hyp3_ic"].variants if v.name == "wt1")
+sp = next(v for v in hyps["hyp3_ic"].variants if v.name == "wt5")
 assert "--no-spinup" not in H.variant_command(hyps["hyp3_ic"], sp, tmp)
 
 # hyp6: every variant spun up, Ks options reach the driver and parse there
