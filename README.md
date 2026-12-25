@@ -351,7 +351,7 @@ Precedence: `AGRAMON_*` environment variables > data_paths.toml > built-in defau
 
 `--permx-bottom <m/s> --ks-layer-depth <m>` sets a two-layer soil: `--permx` above the depth
 (CATHY layers whose centre is shallower), `--permx-bottom` below. Compatible with
-`--ks-fire-mode` (the post-fire Ks drives the top layer).
+`--ks-fire-mode` (the post-fire Ks drives the top layer). The soil is 3 m thick everywhere (`MESH_IVERT = 0`).
 
 ### 7.3 Hypotheses
 
@@ -361,7 +361,7 @@ Each hypothesis is one Python file reading its table of `lib/hypotheses.toml`:
 |---|---|---|
 | `hyp1_layers_Ks.py` | 1 vs 2 layers, static vs LAI-driven Ks | 9 |
 | `hyp2_LAI_SCF.py` | SCF 0/1 (Feddes / PMIN threshold) x PMIN -15/-150/-1e35 | 6 |
-| `hyp3_ic.py` | initial pressure head / water-table depth, with/without spin-up | 9 |
+| `hyp3_ic.py` | initial pressure head / water-table depth, with/without spin-up | 7 |
 | `hyp4_SW.py` | ETp forcing: wet vs dry Shuttleworth-Wallace, satellite ETp | 3 |
 | `hyp8_SCF_fixed.py` | SCF 0/0.25/0.5/0.75/1 on the CATHY_SCF_LAI sources | 5 |
 | `hyp9_SCF_lai.py` | SCF = 1 - exp(-k LAI) recalculated monthly, plus a no-fire LAI control | 3 |

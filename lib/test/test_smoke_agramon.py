@@ -315,7 +315,7 @@ def test_scenario_runner():
                    "spinup": "off", "ic_mode": "pressure", "zroot_factors": "0.3,0.6,2,3,5",
                    "permx": 6e-4, "permy_ratio": 1.0, "permz_ratio": 1.0, "forcing_mode": "etp_ts",
                    "etp_ts_column": "ET_0_wet", "etp_ts_feature_id": 2, "ks_fire": "off",
-                   "lai_thresholds": "0.25,0.35,0.45,0.55"}]).to_csv(log, index=False)
+                   "lai_thresholds": "0.25,0.35,0.45,0.55", "ivert": 0}]).to_csv(log, index=False)
     argv = ["--dem-plot", "3", "--pmin", "-50", "--ic", "pressure", "--permx", "6e-4", "--zroot-factors",
             "0.3", "0.6", "2.0", "3.0", "5.0", "--log-file", str(log), "--path2prj", str(prj)]
     cfg = SR.parse_args(argv)
@@ -336,6 +336,11 @@ def test_scenario_runner():
     c3 = SR.parse_args(argv + ["--lai-thresholds", "0.25", "0.35", "0.45", "0.55"])
     assert SR.skip_status(c3, SR.expand_runs(c3)[0]) == str(out), "explicit default thresholds match"
     assert "--lai-thresholds" in SR.driver_command(c3, run)
+    # a row logged before the ivert column has the old flat-base mesh and is never reused
+    row = pd.read_csv(log)
+    row.drop(columns="ivert").to_csv(log, index=False)
+    assert SR.skip_status(cfg, run) is None, "flat-base run must be rerun"
+    row.to_csv(log, index=False)
     # a row logged before the lai_thresholds column (legacy 1/1.5/2/2.5) is never reused
     pd.read_csv(log).drop(columns="lai_thresholds").to_csv(log, index=False)
     assert SR.skip_status(cfg, run) is None, "legacy-threshold run must be rerun"
@@ -576,12 +581,12 @@ def test_bc_and_forcing_containers():
     a = types.SimpleNamespace(outlet_flux=-1e-6, outlet_side=None, bottom_flux=0.0,
                               ic_mode="wt", ic_wtposition=2.5, ic_pressure_head=-10.0)
     bc = C.BCConfig.from_args(a)
-    assert bc.ic_label == "WT depth 2.5 m (INDP=3)" and bc.bottom_label == "disabled (closed)"
+    assert bc.ic_label == "WT depth 2.5 m (INDP=4)" and bc.bottom_label == "disabled (closed)"
     calls = []
     simu = types.SimpleNamespace(update_ic=lambda **k: calls.append(k))
     bc.apply_ic(simu)
     C.BCConfig(ic_mode="pressure", ic_pressure_head=-3.0).apply_ic(simu)
-    assert calls == [dict(INDP=3, WTPOSITION=2.5), dict(INDP=0, pressure_head_ini=-3.0)], calls
+    assert calls == [dict(INDP=4, WTPOSITION=2.5), dict(INDP=0, pressure_head_ini=-3.0)], calls
     for bad in (dict(ic_mode="x"), dict(outlet_side="north"), dict(ic_wtposition=-1.0)):
         try:
             C.BCConfig(**bad)
@@ -943,6 +948,8 @@ def test_cathy_backend():
     import runs_registry as REG
     assert REG.param_hash({"cathy_backend": "scf_lai"}) == REG.param_hash({})
     assert REG.param_hash({"cathy_backend": "with_irr"}) != REG.param_hash({})
+    # mesh: rows without ivert have the flat base (1) and never match the uniform 3 m soil (0)
+    assert REG.param_hash({"ivert": 1}) == REG.param_hash({}) != REG.param_hash({"ivert": 0})
     import sys, run_cathy_lai as A
     old = sys.argv; sys.argv = ["x", "--cathy-backend", "scf_lai"]
     try:
@@ -999,6 +1006,20 @@ def test_agramon_monthly_psi_and_stats():
         {0: [-1.0], 1: [-2.0]}, index=[100.0]))
     df, status = MR.read_psi_month(behind, dt, recs, st, None, log, [86400.0])
     assert df is None and status.startswith("⚠ not converged") and not recs
+
+    nan = types.SimpleNamespace(read_outputs=lambda k: pd.DataFrame(
+        {0: [-1.0, np.nan], 1: [-2.0, np.nan]}, index=[0.0, 86400.0]))
+    assert MR.read_psi_month(nan, dt, [], {"month": "2020-07"}, None, log, [86400.0])[1].startswith("⚠ diverged")
+
+    # a run with an unsolved month is not a finished run
+    MR.check_all_months_solved([{"month": "2020-06", "solver_status": "✓ OK"}])
+    try:
+        MR.check_all_months_solved([{"month": "2020-06", "solver_status": "✓ OK"},
+                                    {"month": "2020-07", "solver_status": status}])
+    except RuntimeError as e:
+        assert "1 of 2 months" in str(e) and "2020-07" in str(e)
+    else:
+        raise AssertionError("an unsolved month must fail the run")
 
     out = Path(tempfile.mkdtemp()); stats = []
     MR.report_month_stats(dt, {"month": "2020-07", "psi_mean": -1.5}, "✓ OK", log, stats, out)

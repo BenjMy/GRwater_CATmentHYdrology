@@ -71,7 +71,8 @@ from pyCATHY.petro import Feddes_litterature  # literature-based Feddes lookup
 
 from pipeline_monthly import (month_forcing_indices, plot_month_forcing,
                              prepare_month_vegetation, read_et_month, read_hgraph_month, read_psi_month,
-                             read_recharge_month, read_sw_month, report_month_stats)
+                             read_recharge_month, read_sw_month, report_month_stats,
+                             check_all_months_solved)
 from pipeline_checks import (
     add_datetime_col,
     apply_eta_artefact_floor,
@@ -94,6 +95,7 @@ from pipeline_config import (
     SHAPEFILE_DIR,
     SHAPEFILE_NAMES,
     LAI_THRESHOLDS,
+    MESH_IVERT,
     N_VEG_CLASSES,
     NATIVE_CRS,
     PathET,
@@ -337,7 +339,7 @@ def _parse_args() -> argparse.Namespace:
                     help="How the initial pressure-head field is set: "
                          "'wt' places a hydrostatic water table at depth "
                          "--ic-wtposition below the surface (simu.update_ic("
-                         "INDP=3, WTPOSITION=...)); 'pressure' sets a "
+                         "INDP=4, WTPOSITION=...)); 'pressure' sets a "
                          "uniform pressure head everywhere via "
                          "--ic-pressure-head (simu.update_ic(INDP=0, "
                          "pressure_head_ini=...)). Only affects the initial "
@@ -676,6 +678,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         lai_scenario=lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
         cathy_backend=args.cathy_backend,
         scf_mode=scf_mode_key(args.scf_mode, args.scf_lai_k),
+        ivert=MESH_IVERT,
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -728,6 +731,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         "LAI class thresholds (m2 m-2)": lai_thresholds_key(args.lai_thresholds),
         "LAI scenario": lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
         "CATHY backend": args.cathy_backend,
+        "Mesh base": "parallel to the surface (IVERT=0)" if MESH_IVERT == 0 else f"IVERT={MESH_IVERT}",
         "PERMX / Ks override": (
             "pyCATHY default" if args.permx is None
             else f"PERMX={args.permx:.3e} m/s, PERMY ratio={args.permy_ratio}, "
@@ -1723,6 +1727,7 @@ def run_monthly_loop(args: argparse.Namespace, inp: RunInputs, ms: MeshSetup,
         "Months skipped": n_months_skipped,
         "Output directory": str(out_dir),
     })
+    return stats_records
 
 
 def checkpoint_inputs(args, fm: ForcingMode) -> list:
@@ -1782,9 +1787,10 @@ def run_pipeline(args: argparse.Namespace) -> None:
         atm = build_atmbc(args, inp, ms)
 
         cfg = configure_model(args, inp, ms, atm, ckpt)
-        run_monthly_loop(args, inp, ms, atm, ks_cfg, cfg.ds_LAI_raster,
-                         cfg.first_iteration, cfg.spinup_done, ckpt)
+        stats = run_monthly_loop(args, inp, ms, atm, ks_cfg, cfg.ds_LAI_raster,
+                                 cfg.first_iteration, cfg.spinup_done, ckpt)
         ckpt.discard()
+        check_all_months_solved(stats)       # outputs are saved, but the run counts as failed
     except BaseException as exc:
         registry_safe(finish_run, reg_log, inp.sim_index, "failed", seconds=time.monotonic() - t0,
                       error_tail=_error_tail(exc), **reg)

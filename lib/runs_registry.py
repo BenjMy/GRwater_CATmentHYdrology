@@ -77,7 +77,8 @@ def param_hash(params) -> str:
     empty ks_fire means "off", empty lai_thresholds means the legacy "1,1.5,2,2.5", empty lai_scenario
     means "observed", and etp_ts_*
     only count for "etp_ts" runs. cathy_backend counts only when it is not "scf_lai",
-    scf_mode only when it is not "fixed".
+    scf_mode only when it is not "fixed", ivert (mesh geometry) only when it is not 1: an empty
+    ivert means 1, the flat base of the runs logged before that column existed.
     """
     p = {c: _norm(params.get(c)) for c in IDENTITY_COLS}
     p["forcing_mode"] = p["forcing_mode"] or "etp"
@@ -93,6 +94,9 @@ def param_hash(params) -> str:
     scf_mode = _norm(params.get("scf_mode")) or "fixed"
     if scf_mode != "fixed":
         text += f"|scf_mode={scf_mode}"
+    ivert = _norm(params.get("ivert")) or "1"
+    if ivert != "1":
+        text += f"|ivert={ivert}"
     return hashlib.sha1(text.encode()).hexdigest()[:12]
 
 

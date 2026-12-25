@@ -161,6 +161,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
                    lai_thresholds: list = None,
                    lai_scenario: str = None,
                    cathy_backend: str = None,
+                   ivert: int = None,
                    scf_mode: str = None) -> int:
     """Register parameters in the shared CSV log and return the sim_index.
 
@@ -200,6 +201,8 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
 
     ``scf_mode`` is "fixed" or e.g. "lai_k0.5" (pipeline_config.scf_mode_key; ``scf`` is then unused);
     an empty value means "fixed".
+
+    ``ivert`` is the mesh geometry (pipeline_config.MESH_IVERT); an empty value means 1 (flat base).
     """
     params = {
         "start_year":   start_year,
@@ -237,6 +240,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
         "lai_scenario":      lai_scenario,
         "cathy_backend":     cathy_backend,
         "scf_mode":          scf_mode,
+        "ivert":             ivert,
     }
     if uCATHY is not None:
         sim_index = uCATHY.log_simulation(log_path, params)

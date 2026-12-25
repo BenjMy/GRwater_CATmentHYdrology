@@ -367,6 +367,11 @@ def check_already_done(cfg: BatchConfig, run: Run) -> str:
         mask &= df["scf_mode"].fillna("fixed").astype(str) == expected_scf_mode
     elif expected_scf_mode != "fixed":
         mask &= False
+    from pipeline_config import LEGACY_MESH_IVERT, MESH_IVERT
+    if "ivert" in df.columns:                 # rows without it have the flat base (IVERT=1)
+        mask &= close(df["ivert"].fillna(LEGACY_MESH_IVERT), MESH_IVERT)
+    elif MESH_IVERT != LEGACY_MESH_IVERT:
+        mask &= False
     expected_ks = _ks_key(cfg)
     if "ks_fire" in df.columns:
         mask &= df["ks_fire"].fillna("off").astype(str) == expected_ks

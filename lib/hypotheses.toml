@@ -84,18 +84,19 @@ scf = ["0", "1"]
 pmin = ["-15", "-150", "-1e35"]
 
 # ── hyp3: initial condition and spin-up ─────────────────────────────────────────
+# ic-wtposition is the depth below the surface (INDP=4); the soil is 3 m thick, so wt5 and wt10
+# start hydrostatic with the water table 2 m and 7 m under the base (closed bottom: no water comes
+# from there). Water tables inside the soil (tried at 1, 2.5 and 3 m) stop CATHY in the first month.
 [hyp3_ic]
 description = "Initial pressure head / water-table depth (all spun up), plus two no-spin-up controls"
 variants = [
   { name = "p-10",          group = "pressure", ic-mode = "pressure", ic-pressure-head = "-10" },
   { name = "p-50",          group = "pressure", ic-mode = "pressure", ic-pressure-head = "-50" },
   { name = "p-100",         group = "pressure", ic-mode = "pressure", ic-pressure-head = "-100" },
-  { name = "wt0.5",         group = "water table", ic-mode = "wt", ic-wtposition = "0.5" },
-  { name = "wt1",           group = "water table", ic-mode = "wt", ic-wtposition = "1.0" },
-  { name = "wt3",           group = "water table", ic-mode = "wt", ic-wtposition = "3.0" },
+  { name = "wt5",           group = "water table", ic-mode = "wt", ic-wtposition = "5.0" },
   { name = "wt10",          group = "water table", ic-mode = "wt", ic-wtposition = "10.0" },
   { name = "p-100_nospinup", group = "no spin-up", ic-mode = "pressure", ic-pressure-head = "-100", no-spinup = true },
-  { name = "wt1_nospinup",   group = "no spin-up", ic-mode = "wt", ic-wtposition = "1.0", no-spinup = true },
+  { name = "wt5_nospinup",   group = "no spin-up", ic-mode = "wt", ic-wtposition = "5.0", no-spinup = true },
 ]
 
 # ── hyp4: ETp forcing (wet vs dry Shuttleworth-Wallace) ─────────────────────────
