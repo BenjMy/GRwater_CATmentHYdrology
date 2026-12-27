@@ -208,6 +208,11 @@ control_variant = "lai_k0.5_nofire"
 # loam: resprouting plants on a finer soil (Carsel and Parrish 1988 loam). The default soil is very coarse
 # (1/alpha 3 cm), so rain drains before it evaporates: too much transpiration, too little evaporation.
 # pz = -3 puts more of the root uptake at depth. The texture at Agramon is not known; k and pz are tuned.
+# loam2L: Ks of a clay loam (7.2e-7 m/s, same textbook table) below 0.5 m, the interface of hyp1 and hyp6;
+# the retention curve stays loam in both layers. ksfire: Ks of the top 0.5 m falls to 0.37 of the unburned Ks
+# (burned/unburned ratio of Ebel and Moody 2020, doi 10.1002/hyp.13865) at LAI 0.05, the lowest after the fire,
+# and is back at 2.9e-6 at LAI 0.31, the catchment mean before the fire. repellent: one loam layer whose
+# top 6 cm falls to 0.1 of the Ks: a strong case for water repellency, not a measured value.
 [hyp10_deep_water]
 description = "Water table at / below the base or inflow from below, and dry/wet ETp by season"
 variants = [
@@ -226,6 +231,10 @@ variants = [
   { name = "wt3_resprout_nofire",       group = "water table, resprouting plants, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "4", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], lai-scenario = "nofire" },
   { name = "wt3_loam",                  group = "water table, loam", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3" },
   { name = "wt3_loam_nofire",           group = "water table, loam, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3", lai-scenario = "nofire" },
+  { name = "wt3_loam2L",                group = "water table, loam, 2 layers", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3", permx-bottom = "7.2e-7", ks-layer-depth = "0.5" },
+  { name = "wt3_loam2L_ksfire",         group = "water table, loam, 2 layers, post-fire Ks", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3", permx-bottom = "7.2e-7", ks-layer-depth = "0.5", ks-fire-mode = "lai", ks-fire-lai-ll = "0.05", ks-fire-lai-ul = "0.31", ks-fire-ll = "1.07e-6", ks-fire-ul = "2.9e-6" },
+  { name = "wt3_loam2L_nofire",         group = "water table, loam, 2 layers, no-fire LAI", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3", permx-bottom = "7.2e-7", ks-layer-depth = "0.5", lai-scenario = "nofire" },
+  { name = "wt3_loam_repellent",        group = "water table, loam, repellent top 6 cm", bottom-head = "0", cathy-backend = "scf_variable", scf-mode = "lai", scf-lai-k = "2", dtmax = "5000", zroot-factors = ["3.0", "3.0", "3.0", "3.0", "3.0"], permx = "2.9e-6", vg-n = "1.56", vg-theta-r = "0.078", vg-psi-s = "0.278", pz = "-3", permx-bottom = "2.9e-6", ks-layer-depth = "0.06", ks-fire-mode = "lai", ks-fire-lai-ll = "0.05", ks-fire-lai-ul = "0.31", ks-fire-ll = "2.9e-7", ks-fire-ul = "2.9e-6" },
 ]
 [hyp10_deep_water.base]
 forcing = "etp"
