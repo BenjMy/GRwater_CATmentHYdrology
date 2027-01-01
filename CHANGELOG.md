@@ -21,6 +21,8 @@ also get a DOI (§1 of the README).
 - `--etp-dry-months M ...`: calendar months that use `ET_0_dry`, the others use `--etp-ts-column` (`--forcing etp_ts`).
 - `--zroot-after M` and `--zroot-change-date D`: one root depth for every vegetation class from the month of D on
   (default August 2020, the first full month after the fire). `--zroot` and `--zroot-factors` apply before it.
+- `--scf-lai-k-months` (12 values, January to December): k of SCF = 1 - exp(-k LAI) by month, and
+  `--scf-lai-k-months-after` from the month of `--zroot-change-date` on.
 - These options are logged and part of the run identity only when used, so earlier runs keep their hash.
 - `hyp10_deep_water` (19 runs): water table at or below the 3 m soil, inflow from below, no-fire LAI, seasonal ETp,
   SCF 0.75 (with its no-fire control) and 0.5, 1 m roots after the fire, and resprouting plants (3 m roots kept,

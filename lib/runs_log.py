@@ -169,6 +169,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
                    vg_theta_r: float = None,
                    vg_psi_s: float = None,
                    zroot_after: str = None,
+                   scf_k_months: str = None,
                    scf_mode: str = None) -> int:
     """Register parameters in the shared CSV log and return the sim_index.
 
@@ -258,6 +259,7 @@ def log_simulation(log_path: Path, start_year: int, end_year: int,
         "vg_theta_r":           vg_theta_r,
         "vg_psi_s":             vg_psi_s,
         "zroot_after":          zroot_after,
+        "scf_k_months":         scf_k_months,
     }
     if uCATHY is not None:
         sim_index = uCATHY.log_simulation(log_path, params)

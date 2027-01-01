@@ -16,7 +16,7 @@ import xarray as xr
 from scipy.ndimage import binary_dilation, gaussian_filter, label as sp_label
 from scipy.stats import mode
 
-from pipeline_config import (LAI_THRESHOLDS, N_VEG_CLASSES, ZROOT_FACTORS,  # noqa: F401
+from pipeline_config import (LAI_THRESHOLDS, N_VEG_CLASSES, ZROOT_FACTORS, scf_k_at,  # noqa: F401
                              check_lai_thresholds, lai_scenario_key, scf_label_for)
 from pipeline_log import get_logger
 
@@ -149,11 +149,11 @@ def catchment_mask(simu) -> np.ndarray:
     return np.isfinite(dem) & (dem != -9999)
 
 
-def month_scf(args, simu, lai_2d, veg_map):
-    """SCF of a month: ``--scf`` (a float), or one value per class with ``--scf-mode lai``."""
+def month_scf(args, simu, lai_2d, veg_map, dt=None):
+    """SCF of the month ``dt``: ``--scf`` (a float), or one value per class with ``--scf-mode lai``."""
     if getattr(args, "scf_mode", "fixed") == "fixed":
         return args.scf
-    return class_scf_from_lai(lai_2d, veg_map, args.scf_lai_k, valid=catchment_mask(simu))
+    return class_scf_from_lai(lai_2d, veg_map, scf_k_at(args, dt), valid=catchment_mask(simu))
 
 
 def check_soil_scf(simu, expected) -> None:

@@ -1073,6 +1073,22 @@ def test_root_depth_change():
     assert REG.param_hash({}) == REG.param_hash({"zroot_after": None}) != REG.param_hash({"zroot_after": "0.8@2020-08"})
 
 
+def test_scf_k_by_month():
+    """--scf-lai-k-months / --scf-lai-k-months-after."""
+    import types
+    import pipeline_config as C
+    import runs_registry as REG
+    a = types.SimpleNamespace(scf_lai_k=2.0, scf_lai_k_months=None, scf_lai_k_months_after=None, zroot_change_date="2020-08-01")
+    assert C.scf_k_at(a) == C.scf_k_at(a, "2021-01-01") == 2.0 and C.scf_k_months_key(a) is None
+    a.scf_lai_k_months = [float(i) for i in range(1, 13)]
+    assert C.scf_k_at(a) == 6.5 and C.scf_k_at(a, "2017-03-01") == 3 and C.scf_k_at(a, "2021-12-01") == 12
+    key = C.scf_k_months_key(a)
+    a.scf_lai_k_months_after = [0.5] * 12
+    assert C.scf_k_at(a) == 6.5 and C.scf_k_at(a, "2020-07-01") == 7 and C.scf_k_at(a, "2020-08-01") == 0.5
+    assert len({REG.param_hash({}), REG.param_hash({"scf_k_months": key}),
+                REG.param_hash({"scf_k_months": C.scf_k_months_key(a)})}) == 3
+
+
 def test_deep_water_options():
     """--bottom-head, --bottom-flux-postfire, --etp-dry-months."""
     import contextlib, io

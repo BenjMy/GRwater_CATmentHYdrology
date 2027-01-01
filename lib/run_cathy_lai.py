@@ -46,6 +46,7 @@ Forcing switch (``--forcing``, default FORCING_MODE_DEFAULT in pipeline_config)
 """
 
 import argparse
+import hashlib
 import shutil
 import warnings
 from dataclasses import dataclass, field
@@ -112,6 +113,7 @@ from pipeline_config import (
     vg_params_from_args,
     vg_tag,
     scf_type,
+    scf_k_months_key,
     zroot_after_key,
     zroot_factors_from_args,
     lai_thresholds_key,
@@ -190,6 +192,11 @@ def _parse_args() -> argparse.Namespace:
                           "lai needs --cathy-backend scf_variable")
     sim.add_argument("--scf-lai-k", type=float, default=SCF_LAI_K_DEFAULT, metavar="K",
                      help="Extinction coefficient k of --scf-mode lai")
+    sim.add_argument("--scf-lai-k-months", type=float, nargs=12, default=None, metavar="K",
+                     help="k of --scf-mode lai for January to December; replaces --scf-lai-k. "
+                          "The spin-up uses their mean.")
+    sim.add_argument("--scf-lai-k-months-after", type=float, nargs=12, default=None, metavar="K",
+                     help="Same, from the month of --zroot-change-date on (needs --scf-lai-k-months)")
     sim.add_argument("--log-file",
                      default="simulation_log_withETp_withLAI.csv",
                      metavar="PATH",
@@ -521,6 +528,12 @@ def _parse_args() -> argparse.Namespace:
         p.error("--scf-mode lai needs --cathy-backend scf_variable")
     if args.scf_lai_k <= 0:
         p.error("--scf-lai-k must be positive")
+    if args.scf_lai_k_months and args.scf_mode != "lai":
+        p.error("--scf-lai-k-months needs --scf-mode lai")
+    if args.scf_lai_k_months_after and not args.scf_lai_k_months:
+        p.error("--scf-lai-k-months-after needs --scf-lai-k-months")
+    if min((args.scf_lai_k_months or [1]) + (args.scf_lai_k_months_after or [1])) <= 0:
+        p.error("--scf-lai-k-months must be positive")
     if args.zroot_after is not None and args.zroot_after <= 0:
         p.error("--zroot-after must be positive")
     if args.vg_n is not None and args.vg_n <= 1:
@@ -611,6 +624,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
     # sites.
     scf = args.scf
     scf_label = (scf_label_for(scf) if args.scf_mode == "fixed"
+                 else "1 - exp(-k LAI), k by month" if args.scf_lai_k_months
                  else f"1 - exp(-{args.scf_lai_k:g} LAI), monthly")
 
     # Feddes (FP_map) parameters are resolved once here too, same reasoning
@@ -744,6 +758,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         etp_dry_months=args.etp_dry_months,
         vg_n=args.vg_n, vg_theta_r=args.vg_theta_r, vg_psi_s=args.vg_psi_s,
         zroot_after=zroot_after_key(args),
+        scf_k_months=scf_k_months_key(args),
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -765,6 +780,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             ("" if args.bottom_head is None else f"bothead-{args.bottom_head:g}"),
             ("" if args.bottom_flux_postfire is None else f"botflux-{args.bottom_flux:g}-{args.bottom_flux_postfire:g}"),
             vg_tag(args),
+            (f"kmonths-{hashlib.sha1(scf_k_months_key(args).encode()).hexdigest()[:8]}" if args.scf_lai_k_months else ""),
             ("" if args.zroot_after is None else "zroot-" + zroot_after_key(args).replace("@", "-from")),
             ("etpdry-" + "-".join(map(str, args.etp_dry_months)) if args.etp_dry_months else "")) if t),
     )
@@ -799,6 +815,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         "ZROOT factors (bare/sparse/moderate/dense/very_dense)":
             ",".join(f"{v:g}" for v in args.zroot_factors),
         "ZROOT change (m, every class, first month)": zroot_after_key(args) or "none",
+        "k by month (Jan to Dec)": scf_k_months_key(args) or "none",
         "LAI class thresholds (m2 m-2)": lai_thresholds_key(args.lai_thresholds),
         "LAI scenario": lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
         "CATHY backend": args.cathy_backend,
@@ -1459,7 +1476,7 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
     active_zones = set(int(z) for z in veg_valid)
     lai_updated  = (active_zones != active_zones_prev)
     # if lai_updated:
-    scf_month = month_scf(args, simu, lai_2d, veg_map)           # float, or one value per class
+    scf_month = month_scf(args, simu, lai_2d, veg_map, dt)           # float, or one value per class
     permx_month = ks_for_month(ks_cfg, dt, lai_2d, args.permx)   # m/s, recorded in monthly_stats.csv
     update_soil_for_active_zones(simu,
                                  active_zones,

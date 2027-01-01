@@ -264,6 +264,37 @@ ETA_TOL          = 1e-8     # m/s — ETa allowed slightly above ETp before flag
 WB_RESIDUAL_FRAC = 0.5      # flag if |water balance residual| > this fraction of rain_in
 
 
+def scf_k_at(args: argparse.Namespace, dt=None) -> float:
+    """k of SCF = 1 - exp(-k LAI) for the month ``dt``.
+
+    ``--scf-lai-k`` all year, or the calendar-month value of ``--scf-lai-k-months``, replaced by
+    ``--scf-lai-k-months-after`` from the month of ``--zroot-change-date`` on. Without ``dt`` (spin-up,
+    one SCF for the whole year) the mean of the 12 values before the change.
+    """
+    k12 = getattr(args, "scf_lai_k_months", None)
+    if not k12:
+        return args.scf_lai_k
+    if dt is None:
+        return sum(k12) / 12
+    import pandas as pd
+    after = getattr(args, "scf_lai_k_months_after", None)
+    if after and pd.Timestamp(dt).to_period("M") >= pd.Timestamp(args.zroot_change_date).to_period("M"):
+        k12 = after
+    return k12[pd.Timestamp(dt).month - 1]
+
+
+def scf_k_months_key(args: argparse.Namespace) -> str | None:
+    """Run-identity string of k by month; None when unused."""
+    k12, after = getattr(args, "scf_lai_k_months", None), getattr(args, "scf_lai_k_months_after", None)
+    if not k12:
+        return None
+    text = ",".join(f"{v:g}" for v in k12)
+    if after:
+        import pandas as pd
+        text += "|" + ",".join(f"{v:g}" for v in after) + f"@{pd.Timestamp(args.zroot_change_date):%Y-%m}"
+    return text
+
+
 def zroot_factors_from_args(args: argparse.Namespace, dt=None) -> dict[int, float]:
     """
     Build the semantic-zone → root-depth-multiplier mapping consumed by
