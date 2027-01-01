@@ -98,7 +98,7 @@ def param_hash(params) -> str:
     if ivert != "1":
         text += f"|ivert={ivert}"
     for c in ("bottom_head", "bottom_flux_postfire", "etp_dry_months",
-              "vg_n", "vg_theta_r", "vg_psi_s"):   # only when used
+              "vg_n", "vg_theta_r", "vg_psi_s", "zroot_after"):   # only when used
         if _norm(params.get(c)):
             text += f"|{c}={_norm(params.get(c))}"
     return hashlib.sha1(text.encode()).hexdigest()[:12]

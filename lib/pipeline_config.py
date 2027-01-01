@@ -264,7 +264,7 @@ ETA_TOL          = 1e-8     # m/s — ETa allowed slightly above ETp before flag
 WB_RESIDUAL_FRAC = 0.5      # flag if |water balance residual| > this fraction of rain_in
 
 
-def zroot_factors_from_args(args: argparse.Namespace) -> dict[int, float]:
+def zroot_factors_from_args(args: argparse.Namespace, dt=None) -> dict[int, float]:
     """
     Build the semantic-zone → root-depth-multiplier mapping consumed by
     ``update_soil_for_active_zones`` from ``--zroot-factors`` (5 values,
@@ -272,8 +272,24 @@ def zroot_factors_from_args(args: argparse.Namespace) -> dict[int, float]:
     matching ``ZROOT_FACTORS``' key order 1-5). Centralised here so the
     spin-up and main-loop call sites build the exact same mapping from
     the exact same CLI values instead of risking drift between the two.
+
+    From the month of ``--zroot-change-date`` on, ``--zroot-after`` (m) replaces the root depth of every
+    class. Without ``dt`` (spin-up) the depths before the change are returned.
     """
+    after = getattr(args, "zroot_after", None)
+    if after is not None and dt is not None:
+        import pandas as pd
+        if pd.Timestamp(dt).to_period("M") >= pd.Timestamp(args.zroot_change_date).to_period("M"):
+            return {i + 1: after / args.zroot for i in range(len(args.zroot_factors))}
     return {i + 1: v for i, v in enumerate(args.zroot_factors)}
+
+
+def zroot_after_key(args: argparse.Namespace) -> str | None:
+    """Run-identity string of the root depth change, e.g. '0.8@2020-08'; None when unused."""
+    if getattr(args, "zroot_after", None) is None:
+        return None
+    import pandas as pd
+    return f"{args.zroot_after:g}@{pd.Timestamp(args.zroot_change_date):%Y-%m}"
 
 
 def feddes_params_from_args(args: argparse.Namespace) -> dict[str, float | None]:

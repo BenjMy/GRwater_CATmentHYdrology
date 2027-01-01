@@ -112,6 +112,7 @@ from pipeline_config import (
     vg_params_from_args,
     vg_tag,
     scf_type,
+    zroot_after_key,
     zroot_factors_from_args,
     lai_thresholds_key,
     check_lai_thresholds,
@@ -223,6 +224,15 @@ def _parse_args() -> argparse.Namespace:
              "ZROOT_FACTORS mapping in update_soil_for_active_zones()). "
              "Must be given as 5 values in class order: bare soil, sparse, "
              "moderate, dense, very dense vegetation."
+    )
+    veg.add_argument(
+        "--zroot-after", type=float, default=None, metavar="M",
+        help="Root depth (m) of every vegetation class from the month of --zroot-change-date on, "
+             "e.g. after a fire. --zroot and --zroot-factors then apply before it. Default: no change."
+    )
+    veg.add_argument(
+        "--zroot-change-date", default="2020-08-01", metavar="YYYY-MM-DD",
+        help="First month with --zroot-after (default 2020-08-01, the first full month after the Agramon fire)."
     )
 
     feddes = p.add_argument_group(
@@ -511,6 +521,8 @@ def _parse_args() -> argparse.Namespace:
         p.error("--scf-mode lai needs --cathy-backend scf_variable")
     if args.scf_lai_k <= 0:
         p.error("--scf-lai-k must be positive")
+    if args.zroot_after is not None and args.zroot_after <= 0:
+        p.error("--zroot-after must be positive")
     if args.vg_n is not None and args.vg_n <= 1:
         p.error("--vg-n must be above 1")
     if args.vg_theta_r is not None and not 0 <= args.vg_theta_r < 1:
@@ -640,6 +652,8 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
     log.info(f"  ZROOT          : {args.zroot} m  |  PMIN : {args.pmin} m  |  SCF : {scf_label}")
     log.info(f"  ZROOT factors  : {args.zroot_factors} "
           f"(bare/sparse/moderate/dense/very_dense)")
+    if args.zroot_after is not None:
+        log.info(f"  ZROOT change   : {zroot_after_key(args)} (m, every class)")
     log.info(f"  LAI thresholds : {lai_thresholds_key(args.lai_thresholds)} m2 m-2 "
           f"(class boundaries 1|2|3|4|5)")
     log.info(f"  Feddes (FP)    : {feddes_label}")
@@ -729,6 +743,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         bottom_flux_postfire=args.bottom_flux_postfire,
         etp_dry_months=args.etp_dry_months,
         vg_n=args.vg_n, vg_theta_r=args.vg_theta_r, vg_psi_s=args.vg_psi_s,
+        zroot_after=zroot_after_key(args),
     )
 
     # Single source of truth for this run's folder name (project dir,
@@ -750,6 +765,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
             ("" if args.bottom_head is None else f"bothead-{args.bottom_head:g}"),
             ("" if args.bottom_flux_postfire is None else f"botflux-{args.bottom_flux:g}-{args.bottom_flux_postfire:g}"),
             vg_tag(args),
+            ("" if args.zroot_after is None else "zroot-" + zroot_after_key(args).replace("@", "-from")),
             ("etpdry-" + "-".join(map(str, args.etp_dry_months)) if args.etp_dry_months else "")) if t),
     )
 
@@ -782,6 +798,7 @@ def setup_inputs(args: argparse.Namespace) -> RunInputs:
         "ZROOT / PMIN / SCF": f"{args.zroot} m / {args.pmin} m / {scf_label}",
         "ZROOT factors (bare/sparse/moderate/dense/very_dense)":
             ",".join(f"{v:g}" for v in args.zroot_factors),
+        "ZROOT change (m, every class, first month)": zroot_after_key(args) or "none",
         "LAI class thresholds (m2 m-2)": lai_thresholds_key(args.lai_thresholds),
         "LAI scenario": lai_scenario_key(args.lai_scenario, args.lai_nofire_date),
         "CATHY backend": args.cathy_backend,
@@ -1450,7 +1467,7 @@ def run_one_month(args, inp, ms, atm, st, ks_cfg, dt, lai_2d,
                                  base_zroot=args.zroot,
                                  pmin=args.pmin,
                                  scf=scf_month,
-                                 zroot_factors=zroot_factors_from_args(args),
+                                 zroot_factors=zroot_factors_from_args(args, dt),
                                  permx=permx_month,
                                  permx_bottom=args.permx_bottom,
                                  ks_layer_depth=args.ks_layer_depth,

@@ -1057,6 +1057,22 @@ def test_van_genuchten_options():
                 REG.param_hash({"vg_psi_s": 0.278})}) == 4
 
 
+def test_root_depth_change():
+    """--zroot-after / --zroot-change-date."""
+    import types
+    import pipeline_config as C
+    import runs_registry as REG
+    a = types.SimpleNamespace(zroot=2.0, zroot_factors=[0.5, 1, 1, 1, 1], zroot_after=None, zroot_change_date="2020-08-01")
+    before = {1: 0.5, 2: 1, 3: 1, 4: 1, 5: 1}
+    assert C.zroot_factors_from_args(a, "2021-01-01") == before and C.zroot_after_key(a) is None
+    a.zroot_after = 0.8
+    assert C.zroot_factors_from_args(a) == C.zroot_factors_from_args(a, "2020-07-31") == before
+    after = C.zroot_factors_from_args(a, "2020-08-01")
+    assert set(after) == set(before) and all(abs(v * a.zroot - 0.8) < 1e-12 for v in after.values())
+    assert C.zroot_after_key(a) == "0.8@2020-08"
+    assert REG.param_hash({}) == REG.param_hash({"zroot_after": None}) != REG.param_hash({"zroot_after": "0.8@2020-08"})
+
+
 def test_deep_water_options():
     """--bottom-head, --bottom-flux-postfire, --etp-dry-months."""
     import contextlib, io
